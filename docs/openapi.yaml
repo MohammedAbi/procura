@@ -1,0 +1,1357 @@
+openapi: 3.1.0
+info:
+  title: Procura API
+  version: 0.1.0
+servers:
+  - url: /api/v1
+paths:
+  /health:
+    get:
+      summary: Check the HTTP process
+      responses:
+        "200":
+          description: API running
+  /ready:
+    get:
+      summary: Check the database and user table
+      responses:
+        "200":
+          description: Database ready
+        "503":
+          $ref: "#/components/responses/Error"
+  /auth/csrf:
+    get:
+      summary: Begin a session or retrieve its current token
+      responses:
+        "200":
+          description: Keep the session cookie for subsequent requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      csrfToken:
+                        type: string
+  /auth/login:
+    post:
+      summary: Sign in and rotate the session and CSRF token
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - username
+                - password
+              properties:
+                username:
+                  type: string
+                  maxLength: 64
+                password:
+                  type: string
+                  format: password
+                  maxLength: 256
+      responses:
+        "200":
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      user:
+                        $ref: "#/components/schemas/Identity"
+                      csrfToken:
+                        type: string
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /auth/me:
+    get:
+      summary: Get current permissions and identity
+      security:
+        - session: []
+      responses:
+        "200":
+          description: Active session
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Identity"
+        "401":
+          $ref: "#/components/responses/Error"
+  /auth/logout:
+    post:
+      summary: Destroy the current session
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      responses:
+        "204":
+          description: Signed out
+        "403":
+          $ref: "#/components/responses/Error"
+  /users:
+    get:
+      summary: List users in username order with users.read permission
+      security:
+        - session: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100000
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+      responses:
+        "200":
+          description: User directory page
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                        username:
+                          type: string
+                        displayName:
+                          type: string
+                        active:
+                          type: boolean
+                        departmentId:
+                          type: integer
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        type: integer
+                      pageSize:
+                        type: integer
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /purchase-orders:
+    get:
+      summary: List visible purchase orders
+      security:
+        - session: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - DRAFT
+              - PENDING_APPROVAL
+              - APPROVED
+              - RECEIVED
+              - CANCELLED
+        - name: orderNumber
+          in: query
+          schema:
+            type: string
+            maxLength: 20
+        - name: createdAfter
+          in: query
+          schema:
+            type: string
+            format: date
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        - name: createdBefore
+          in: query
+          schema:
+            type: string
+            format: date
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        - name: supplier
+          in: query
+          schema:
+            type: string
+            maxLength: 150
+        - name: description
+          in: query
+          schema:
+            type: string
+            maxLength: 200
+        - name: category
+          in: query
+          schema:
+            type: string
+            maxLength: 120
+        - name: createdBy
+          in: query
+          schema:
+            type: string
+            maxLength: 64
+        - name: departmentId
+          in: query
+          schema:
+            type: string
+            pattern: ^[1-9]\d*$
+        - name: job
+          in: query
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 80
+        - name: mine
+          in: query
+          schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+        - name: page
+          in: query
+          schema:
+            type: string
+            pattern: ^[1-9]\d*$
+        - name: pageSize
+          in: query
+          schema:
+            type: string
+            pattern: ^[1-9]\d*$
+        - name: sort
+          in: query
+          schema:
+            default: orderNumber
+            type: string
+            enum:
+              - orderNumber
+              - createdAt
+              - total
+              - status
+              - delivery
+              - description
+              - category
+              - id
+              - currency
+              - supplier
+              - department
+              - creator
+        - name: direction
+          in: query
+          schema:
+            default: asc
+            type: string
+            enum:
+              - asc
+              - desc
+      responses:
+        "200":
+          description: Success. The data field contains the requested resource or records.
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      summary: Save a new draft
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      responses:
+        "201":
+          description: Success. The data field contains the requested resource or records.
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOrder"
+  /purchase-orders/lookups:
+    get:
+      summary: List available suppliers and departments
+      security:
+        - session: []
+      parameters: []
+      responses:
+        "200":
+          description: Success. The data field contains the requested resource or records.
+        default:
+          $ref: "#/components/responses/Error"
+  "/purchase-orders/{id}":
+    get:
+      summary: Read one order including history and receipts
+      security:
+        - session: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Success. The data field contains the requested resource or records.
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      summary: Edit a draft
+      security:
+        - session: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      responses:
+        "200":
+          description: Success. The data field contains the requested resource or records.
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EditOrder"
+  "/purchase-orders/{id}/submit":
+    post:
+      summary: Purchase order submit
+      security:
+        - session: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      responses:
+        "200":
+          description: Success. The data field contains the requested resource or records.
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Version"
+  "/purchase-orders/{id}/return":
+    post:
+      summary: Purchase order return
+      security:
+        - session: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      responses:
+        "200":
+          description: Success. The data field contains the requested resource or records.
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Reason"
+  "/purchase-orders/{id}/approve":
+    post:
+      summary: Purchase order approve
+      security:
+        - session: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      responses:
+        "200":
+          description: Success. The data field contains the requested resource or records.
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Version"
+  "/purchase-orders/{id}/reactivate":
+    post:
+      summary: Purchase order reactivate
+      security:
+        - session: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      responses:
+        "200":
+          description: Success. The data field contains the requested resource or records.
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Version"
+  "/purchase-orders/{id}/cancel":
+    post:
+      summary: Purchase order cancel
+      security:
+        - session: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      responses:
+        "200":
+          description: Success. The data field contains the requested resource or records.
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Reason"
+  "/purchase-orders/{id}/copy":
+    post:
+      summary: Purchase order copy
+      security:
+        - session: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      responses:
+        "201":
+          description: Success. The data field contains the requested resource or records.
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CopyOrder"
+  "/purchase-orders/{id}/lines":
+    post:
+      summary: Add a draft line
+      security:
+        - session: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      responses:
+        "201":
+          description: Success. The data field contains the requested resource or records.
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddLine"
+  "/purchase-orders/{id}/lines/{lineId}":
+    patch:
+      summary: Update a draft line
+      security:
+        - session: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - in: path
+          name: lineId
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      responses:
+        "200":
+          description: Success. The data field contains the requested resource or records.
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EditLine"
+    delete:
+      summary: Remove a draft line
+      security:
+        - session: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - in: path
+          name: lineId
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      responses:
+        "200":
+          description: Success. The data field contains the requested resource or records.
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Version"
+  "/purchase-orders/{id}/lines/comment":
+    post:
+      summary: Selected line comment
+      security:
+        - session: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      responses:
+        "200":
+          description: Success. The data field contains the requested resource or records.
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LineSelection"
+  "/purchase-orders/{id}/lines/cancel":
+    post:
+      summary: Selected line cancel
+      security:
+        - session: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      responses:
+        "200":
+          description: Success. The data field contains the requested resource or records.
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LineSelection"
+  "/purchase-orders/{id}/receipts":
+    get:
+      summary: List receipts and reversals
+      security:
+        - session: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Success. The data field contains the requested resource or records.
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      summary: Receive selected quantities
+      security:
+        - session: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      responses:
+        "200":
+          description: Success. The data field contains the requested resource or records.
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Receive"
+  "/purchase-orders/{id}/receive-all":
+    post:
+      summary: Receive all remaining active lines
+      security:
+        - session: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      responses:
+        "200":
+          description: Success. The data field contains the requested resource or records.
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReceiveAll"
+  "/purchase-orders/{id}/receipts/reverse":
+    post:
+      summary: Reverse selected receipt quantities
+      security:
+        - session: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      responses:
+        "200":
+          description: Success. The data field contains the requested resource or records.
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReverseBatch"
+  "/receipts/{id}/reverse":
+    post:
+      summary: Reverse one original receipt
+      security:
+        - session: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      responses:
+        "200":
+          description: Success. The data field contains the requested resource or records.
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Reverse"
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: procura.sid
+      description: Production uses __Host-procura over HTTPS.
+  parameters:
+    Origin:
+      in: header
+      name: Origin
+      required: true
+      schema:
+        type: string
+    Csrf:
+      in: header
+      name: X-CSRF-Token
+      required: true
+      schema:
+        type: string
+  schemas:
+    Identity:
+      type: object
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        displayName:
+          type: string
+        department:
+          type: object
+          properties:
+            id:
+              type: integer
+            name:
+              type: string
+        roles:
+          type: array
+          items:
+            type: string
+        permissions:
+          type: array
+          items:
+            type: string
+    CreateOrder:
+      type: object
+      properties:
+        supplierId:
+          anyOf:
+            - type: integer
+              exclusiveMinimum: 0
+              maximum: 2147483647
+            - type: "null"
+        departmentId:
+          anyOf:
+            - type: integer
+              exclusiveMinimum: 0
+              maximum: 2147483647
+            - type: "null"
+        category:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 4000
+        delivery:
+          anyOf:
+            - type: string
+              format: date
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+            - type: "null"
+        currency:
+          type: string
+          enum:
+            - NOK
+            - GBP
+            - USD
+            - EUR
+            - DKK
+            - SEK
+        jobs:
+          maxItems: 100
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 80
+        details:
+          type: object
+          properties:
+            supplierRef:
+              type: string
+              maxLength: 200
+            contact:
+              type: string
+              maxLength: 200
+            location:
+              type: string
+              maxLength: 200
+            address:
+              type: string
+              maxLength: 500
+            shipping:
+              type: string
+              maxLength: 200
+            email:
+              anyOf:
+                - type: string
+                  maxLength: 254
+                  format: email
+                  pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+                - type: string
+                  const: ""
+            centre:
+              type: string
+              maxLength: 200
+            project:
+              type: string
+              maxLength: 200
+            requested:
+              type: string
+              maxLength: 200
+            message:
+              type: string
+              maxLength: 4000
+            justification:
+              type: string
+              maxLength: 4000
+            rechargeable:
+              type: boolean
+            customer:
+              type: string
+              maxLength: 200
+            customerReference:
+              type: string
+              maxLength: 200
+            beforeApproval:
+              type: boolean
+            recurring:
+              type: boolean
+            frequency:
+              type: string
+              maxLength: 200
+            start:
+              anyOf:
+                - type: string
+                  format: date
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+                - type: "null"
+            end:
+              anyOf:
+                - type: string
+                  format: date
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+                - type: "null"
+            english:
+              type: boolean
+            investment:
+              type: boolean
+            car:
+              type: string
+              maxLength: 200
+            direct:
+              type: boolean
+          additionalProperties: false
+        requestId:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        lines:
+          maxItems: 200
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+                maxLength: 80
+              description:
+                type: string
+                maxLength: 1000
+              unit:
+                type: string
+                maxLength: 40
+              quantity:
+                type:
+                  - string
+                  - number
+              price:
+                type:
+                  - string
+                  - number
+              discount:
+                type:
+                  - string
+                  - number
+              package:
+                type: string
+                maxLength: 80
+            required:
+              - quantity
+              - price
+            additionalProperties: false
+      required:
+        - requestId
+      additionalProperties: false
+    EditOrder:
+      type: object
+      properties:
+        supplierId:
+          anyOf:
+            - type: integer
+              exclusiveMinimum: 0
+              maximum: 2147483647
+            - type: "null"
+        departmentId:
+          anyOf:
+            - type: integer
+              exclusiveMinimum: 0
+              maximum: 2147483647
+            - type: "null"
+        category:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 4000
+        delivery:
+          anyOf:
+            - type: string
+              format: date
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+            - type: "null"
+        currency:
+          type: string
+          enum:
+            - NOK
+            - GBP
+            - USD
+            - EUR
+            - DKK
+            - SEK
+        jobs:
+          maxItems: 100
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 80
+        details:
+          type: object
+          properties:
+            supplierRef:
+              type: string
+              maxLength: 200
+            contact:
+              type: string
+              maxLength: 200
+            location:
+              type: string
+              maxLength: 200
+            address:
+              type: string
+              maxLength: 500
+            shipping:
+              type: string
+              maxLength: 200
+            email:
+              anyOf:
+                - type: string
+                  maxLength: 254
+                  format: email
+                  pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+                - type: string
+                  const: ""
+            centre:
+              type: string
+              maxLength: 200
+            project:
+              type: string
+              maxLength: 200
+            requested:
+              type: string
+              maxLength: 200
+            message:
+              type: string
+              maxLength: 4000
+            justification:
+              type: string
+              maxLength: 4000
+            rechargeable:
+              type: boolean
+            customer:
+              type: string
+              maxLength: 200
+            customerReference:
+              type: string
+              maxLength: 200
+            beforeApproval:
+              type: boolean
+            recurring:
+              type: boolean
+            frequency:
+              type: string
+              maxLength: 200
+            start:
+              anyOf:
+                - type: string
+                  format: date
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+                - type: "null"
+            end:
+              anyOf:
+                - type: string
+                  format: date
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+                - type: "null"
+            english:
+              type: boolean
+            investment:
+              type: boolean
+            car:
+              type: string
+              maxLength: 200
+            direct:
+              type: boolean
+          additionalProperties: false
+        version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 2147483647
+      required:
+        - version
+      additionalProperties: false
+    CopyOrder:
+      type: object
+      properties:
+        requestId:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 2147483647
+        reviewed:
+          type: boolean
+          const: true
+      required:
+        - requestId
+        - version
+        - reviewed
+      additionalProperties: false
+    Version:
+      type: object
+      properties:
+        version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 2147483647
+      required:
+        - version
+      additionalProperties: false
+    Reason:
+      type: object
+      properties:
+        version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 2147483647
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+        - version
+        - reason
+      additionalProperties: false
+    AddLine:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 80
+        description:
+          type: string
+          maxLength: 1000
+        unit:
+          type: string
+          maxLength: 40
+        quantity:
+          type:
+            - string
+            - number
+        price:
+          type:
+            - string
+            - number
+        discount:
+          type:
+            - string
+            - number
+        package:
+          type: string
+          maxLength: 80
+        version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 2147483647
+      required:
+        - quantity
+        - price
+        - version
+      additionalProperties: false
+    EditLine:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 80
+        description:
+          type: string
+          maxLength: 1000
+        unit:
+          type: string
+          maxLength: 40
+        quantity:
+          type:
+            - string
+            - number
+        price:
+          type:
+            - string
+            - number
+        discount:
+          type:
+            - string
+            - number
+        package:
+          type: string
+          maxLength: 80
+        version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 2147483647
+      required:
+        - version
+      additionalProperties: false
+    LineSelection:
+      type: object
+      properties:
+        version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 2147483647
+        lineIds:
+          minItems: 1
+          maxItems: 200
+          type: array
+          items:
+            type: integer
+            exclusiveMinimum: 0
+            maximum: 2147483647
+        message:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+        - version
+        - lineIds
+        - message
+      additionalProperties: false
+    Receive:
+      type: object
+      properties:
+        version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 2147483647
+        date:
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        comment:
+          default: ""
+          type: string
+          maxLength: 1000
+        items:
+          minItems: 1
+          maxItems: 200
+          type: array
+          items:
+            type: object
+            properties:
+              lineId:
+                type: integer
+                exclusiveMinimum: 0
+                maximum: 2147483647
+              quantity:
+                type:
+                  - string
+                  - number
+            required:
+              - lineId
+              - quantity
+            additionalProperties: false
+      required:
+        - version
+        - date
+        - items
+      additionalProperties: false
+    ReceiveAll:
+      type: object
+      properties:
+        version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 2147483647
+        date:
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        comment:
+          default: ""
+          type: string
+          maxLength: 1000
+      required:
+        - version
+        - date
+      additionalProperties: false
+    Reverse:
+      type: object
+      properties:
+        version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 2147483647
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        quantity:
+          type:
+            - string
+            - number
+      required:
+        - version
+        - reason
+        - quantity
+      additionalProperties: false
+    ReverseBatch:
+      type: object
+      properties:
+        version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 2147483647
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        items:
+          minItems: 1
+          maxItems: 200
+          type: array
+          items:
+            type: object
+            properties:
+              receiptId:
+                type: integer
+                exclusiveMinimum: 0
+                maximum: 2147483647
+              quantity:
+                type:
+                  - string
+                  - number
+            required:
+              - receiptId
+              - quantity
+            additionalProperties: false
+      required:
+        - version
+        - reason
+        - items
+      additionalProperties: false
+  responses:
+    Error:
+      description: Request failed
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string

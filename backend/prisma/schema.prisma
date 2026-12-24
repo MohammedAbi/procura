@@ -1,0 +1,251 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model Department {
+  orders    PurchaseOrder[]
+  id        Int             @id @default(autoincrement())
+  name      String          @unique @db.VarChar(100)
+  active    Boolean         @default(true)
+  users     User[]
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+}
+
+model User {
+  orders         PurchaseOrder[]                @relation("owner")
+  updates        PurchaseOrder[]                @relation("editor")
+  approvals      PurchaseOrder[]                @relation("approver")
+  receipts       PurchaseOrderReceipt[]
+  reversals      PurchaseOrderReceiptReversal[]
+  id             Int                            @id @default(autoincrement())
+  username       String                         @unique @db.VarChar(64)
+  displayName    String                         @db.VarChar(120)
+  passwordHash   String                         @db.VarChar(255)
+  active         Boolean                        @default(true)
+  sessionVersion Int                            @default(1)
+  departmentId   Int
+  department     Department                     @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  roles          UserRole[]
+  events         AuditLog[]
+  createdAt      DateTime                       @default(now())
+  updatedAt      DateTime                       @updatedAt
+
+  @@index([departmentId, active])
+}
+
+enum RoleName {
+  EMPLOYEE
+  APPROVER
+  PURCHASING_MANAGER
+  LOGISTICS
+  SALES
+  ADMINISTRATOR
+}
+
+model Role {
+  id          Int              @id @default(autoincrement())
+  name        RoleName         @unique
+  users       UserRole[]
+  permissions RolePermission[]
+}
+
+model Permission {
+  id    Int              @id @default(autoincrement())
+  code  String           @unique @db.VarChar(80)
+  roles RolePermission[]
+}
+
+model UserRole {
+  userId Int
+  roleId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@index([roleId])
+}
+
+model RolePermission {
+  roleId       Int
+  permissionId Int
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+}
+
+model Session {
+  id        String   @id @db.VarChar(128)
+  sid       String   @unique @db.VarChar(128)
+  data      String   @db.MediumText
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+model AuditLog {
+  orderId   Int?
+  order     PurchaseOrder? @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  status    OrderStatus?
+  detail    Json?
+  id        Int            @id @default(autoincrement())
+  actorId   Int?
+  actor     User?          @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  action    String         @db.VarChar(80)
+  createdAt DateTime       @default(now())
+
+  @@index([orderId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([createdAt])
+}
+
+enum OrderStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  RECEIVED
+  CANCELLED
+}
+
+enum CurrencyCode {
+  NOK
+  GBP
+  USD
+  EUR
+  DKK
+  SEK
+}
+
+model DocumentSequence {
+  documentType String @id @db.VarChar(24)
+  value        Int    @default(0)
+}
+
+model Supplier {
+  id     Int             @id @default(autoincrement())
+  name   String          @unique @db.VarChar(150)
+  active Boolean         @default(true)
+  orders PurchaseOrder[]
+}
+
+model ExchangeRate {
+  currency CurrencyCode
+  day      DateTime     @db.Date
+  rate     Decimal      @db.Decimal(12, 6)
+
+  @@id([currency, day])
+}
+
+model PurchaseOrder {
+  id           Int                         @id @default(autoincrement())
+  sequence     Int                         @unique
+  orderNumber  String                      @unique @db.VarChar(20)
+  requestId    String                      @unique @db.Char(36)
+  version      Int                         @default(1)
+  status       OrderStatus                 @default(DRAFT)
+  creatorId    Int
+  creator      User                        @relation("owner", fields: [creatorId], references: [id], onDelete: Restrict)
+  updatedById  Int
+  updatedBy    User                        @relation("editor", fields: [updatedById], references: [id], onDelete: Restrict)
+  approverId   Int?
+  approver     User?                       @relation("approver", fields: [approverId], references: [id], onDelete: Restrict)
+  approvedAt   DateTime?
+  cancellation String?                     @db.Text
+  correction   String?                     @db.Text
+  departmentId Int?
+  department   Department?                 @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  supplierId   Int?
+  supplier     Supplier?                   @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  category     String                      @default("") @db.VarChar(120)
+  description  String                      @db.Text
+  delivery     DateTime?                   @db.Date
+  details      Json
+  currency     CurrencyCode
+  rate         Decimal                     @db.Decimal(12, 6)
+  rateDate     DateTime                    @db.Date
+  subtotal     Decimal                     @db.Decimal(24, 2)
+  discount     Decimal                     @db.Decimal(24, 2)
+  total        Decimal                     @db.Decimal(24, 2)
+  nok          Decimal                     @db.Decimal(28, 2)
+  createdAt    DateTime                    @default(now())
+  updatedAt    DateTime                    @updatedAt
+  lines        PurchaseOrderLine[]
+  jobs         PurchaseOrderJobReference[]
+  history      AuditLog[]
+
+  @@index([status, sequence])
+  @@index([creatorId, status])
+  @@index([departmentId, status])
+  @@index([createdAt])
+}
+
+model PurchaseOrderJobReference {
+  orderId Int
+  order   PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  job     String        @db.VarChar(80)
+
+  @@id([orderId, job])
+  @@index([job])
+}
+
+model PurchaseOrderLine {
+  id          Int                    @id @default(autoincrement())
+  orderId     Int
+  order       PurchaseOrder          @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  number      Int
+  code        String                 @db.VarChar(80)
+  description String                 @db.Text
+  unit        String                 @db.VarChar(40)
+  quantity    Decimal                @db.Decimal(12, 3)
+  price       Decimal                @db.Decimal(14, 2)
+  discount    Decimal                @db.Decimal(5, 2)
+  total       Decimal                @db.Decimal(24, 2)
+  package     String                 @db.VarChar(80)
+  comment     String                 @db.Text
+  received    Decimal                @default(0) @db.Decimal(12, 3)
+  cancelled   Boolean                @default(false)
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+  receipts    PurchaseOrderReceipt[]
+
+  @@unique([orderId, number])
+}
+
+model PurchaseOrderReceipt {
+  id        Int                            @id @default(autoincrement())
+  batchId   String                         @db.Char(36)
+  lineId    Int
+  line      PurchaseOrderLine              @relation(fields: [lineId], references: [id], onDelete: Restrict)
+  actorId   Int
+  actor     User                           @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  quantity  Decimal                        @db.Decimal(12, 3)
+  date      DateTime                       @db.Date
+  comment   String                         @db.Text
+  createdAt DateTime                       @default(now())
+  reversals PurchaseOrderReceiptReversal[]
+
+  @@unique([batchId, lineId])
+  @@index([lineId])
+}
+
+model PurchaseOrderReceiptReversal {
+  id        Int                  @id @default(autoincrement())
+  receiptId Int
+  receipt   PurchaseOrderReceipt @relation(fields: [receiptId], references: [id], onDelete: Restrict)
+  actorId   Int
+  actor     User                 @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  quantity  Decimal              @db.Decimal(12, 3)
+  reason    String               @db.Text
+  createdAt DateTime             @default(now())
+
+  @@index([receiptId])
+}

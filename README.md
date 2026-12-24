@@ -2,11 +2,11 @@
 
 Procura is an internal application for laboratory and technical service teams to manage purchase orders, customer quotations and shipments.
 
-## Phase 5 — Purchase Order Workflow Prototype
+## Phase 7 — Purchase Order Backend
 
-The frontend provides horizontal navigation, a responsive module launcher, a purchase order workspace with editable demo drafts, temporary quotation and shipment pages, a keyboard guide at `/help` and a fallback for unknown paths. Authentication, the backend and the database are planned for later phases.
+The frontend provides horizontal navigation, a responsive module launcher, a purchase order workspace with editable demo drafts, temporary quotation and shipment pages, a keyboard guide at `/help` and a fallback for unknown paths. The Express API provides MySQL-backed authentication, session management, purchase order processing and permission checks. The frontend continues to use the fictional purchase order service until Phase 8.
 
-## Installation
+## Frontend installation
 
 Use Node.js 24 LTS and npm 11. From the repository root, run
 
@@ -45,13 +45,54 @@ Run these from `frontend/`.
 - `frontend/src/components/` contains the shared shell and temporary page.
 - `frontend/src/styles/` contains theme tokens and base styles.
 - `frontend/src/features/` contains the homepage and future modules.
-- `backend/` and `docs/` are reserved for later phases.
+- `backend/` contains the Node API, Prisma schema, migrations and automated tests.
+- `docs/openapi.yaml` describes the HTTP endpoints.
 
 Git omits empty directories. Create them as needed after cloning. A production host must serve index.html for direct requests to client routes.
 
-Procura follows a modular monolith architecture. The current frontend shares one navigation configuration between the shell and router. Keep module-specific UI in its feature folder and reusable UI in components. The backend is not initialized.
+Procura follows a modular monolith architecture. The current frontend shares one navigation configuration between the shell and router. Keep module-specific UI in its feature folder and reusable UI in components. The backend separates HTTP routes, middleware, configuration and authentication services.
 
 The launcher uses fictional company details from `frontend/src/app/config/company.ts`. Administration settings, the product register and authenticated sessions are pending. Product List and Sign Out remain disabled until their services are available.
+
+## Backend installation
+
+Use Node.js 24.14 or newer within 24.x, npm 11 and MySQL. Commands below run in `backend/`. The frontend can still be started independently.
+
+1. Provision separate empty schemas named `procura_development` and `procura_test` on a local MySQL server. Give each schema its own migration account with schema DDL privileges and application account with SELECT, INSERT, UPDATE and DELETE on that schema. Use UTF-8 and UTC. Never point tests at development or production data.
+2. For a fresh checkout, create `.env` and `.env.test` from `.env.example`. Use the corresponding database URLs, URL-encoded credentials, independent SESSION_SECRET and SEED_PASSWORD values, and NODE_ENV set to development or test respectively. Generate each secret separately with `openssl rand -hex 32`. Keep those files private. With MySQL caching SHA-2 authentication, configure TLS or supply a trusted server public key path using `?cachingRsaPublicKey=/path/to/public_key.pem` on the application URL.
+3. Install, generate the Prisma client, apply committed migrations and seed fictional accounts.
+
+```sh
+npm ci
+npm run generate
+npm run migrate
+npm run seed
+npm run dev
+```
+
+The API listens on loopback port 3001 by default. Check `http://127.0.0.1:3001/api/v1/ready` for database availability. For browser requests use the same hostname for frontend and API, for example localhost on ports 5173 and 3001. The existing local setup in this workspace uses an isolated MySQL instance on port 33316. If stopped, start it from `backend/` with `/usr/local/mysql/bin/mysqld --defaults-file="$PWD/.local/server.cnf" --daemonize`. To stop just this instance use `/usr/local/mysql/bin/mysqladmin --defaults-file="$PWD/.local/admin.cnf" shutdown`. These machine-specific configuration files are ignored by Git.
+
+### API sign-in and authorization
+
+See [OpenAPI](docs/openapi.yaml). Use GET /api/v1/auth/csrf with cookies enabled. Send its csrfToken as X-CSRF-Token and the configured Origin on POST /api/v1/auth/login with JSON username and password. Keep the new session cookie and use the replacement token returned by login for logout. Authenticated requests reload active status, department, session version and permissions. Session cookies expire after 30 idle minutes and access ends after eight hours. Production expects HTTPS termination on a trusted loopback proxy, a secure database connection and separately managed secrets. This prototype has process-local rate limits.
+
+The local development seed creates DEMO01 through DEMO10. Each uses the local SEED_PASSWORD with a separate Argon2id hash. DEMO01 has employee access and DEMO10 can read the user directory. Re-running the seed preserves existing users and passwords. Never use demo accounts or seed credentials in production. Authentication events are recorded without passwords or session tokens.
+
+### Backend checks
+
+```sh
+npm run typecheck
+npm run lint
+npm run format:check
+npm test
+npm run migrate:test
+npm run seed:test
+npm run test:integration
+npm run build
+npm start
+```
+
+The integration script uses Supertest and the isolated local test database. It creates sessions, fictional purchase orders, receipts and audit events without resetting records. Each run advances only the test PO sequence. Run `npm audit` when changing packages. The npm overrides for effect and mysql2 keep Prisma 7 tooling on patched transitive releases.
 
 ## Purchase order demo
 
@@ -65,7 +106,7 @@ Use New Order, Copy to New or an order number to open the dialog. Only My New dr
 
 Use fictional data only. Demo orders, including internal notes, history and receipts, persist in this browser's local storage under `procura.demo.drafts.v1`. These records and numbers are local to one browser profile. They have no production authorization, concurrency guarantees or database backing.
 
-React Hook Form manages fields and order lines. The demonstration catalogue quotes numeric prices in the selected order currency. Changing currency relabels unit prices, so review them before saving. Decimal.js rounds each discounted line to two places before summing. The NOK preview uses fixed fictional rates dated 01.12.2026. A future backend will calculate authoritative amounts and assign permanent references.
+React Hook Form manages fields and order lines. The demonstration catalogue quotes numeric prices in the selected order currency. Changing currency relabels unit prices, so review them before saving. Decimal.js rounds each discounted line to two places before summing. The NOK preview uses fixed fictional rates dated 01.12.2026. The separate backend calculates authoritative amounts and assigns permanent references for API-created orders.
 
 ### Simulated workflow
 
@@ -86,3 +127,18 @@ Check one or more rows in Order Lines, then choose the action. The dialog lists 
 - **Reverse Receipt** lets DEMO03 select received lines on Approved and Received orders. Each original receipt for a selected line starts checked. Clear any receipts to keep, adjust the quantities and enter a reason. The batch succeeds or fails together.
 - **Comment on Item** appends a shared comment to selected outstanding approved lines for the owner, Logistics or Purchasing Manager.
 - **Cancel Item** lets a Purchasing Manager cancel approved lines without active receipts. Enter a reason and keep at least one active line. Cancelled lines stay visible and are excluded from totals and subsequent receipts.
+
+
+## Purchase order API
+
+The [OpenAPI contract](docs/openapi.yaml) lists the authenticated endpoints. Use [Workbench test queries](docs/workbench-test.sql) with the test account to inspect the saved orders, item balances, original receipts, reversals and audit trail. Development and test databases have independent document sequences. Browser demo records have no connection to those sequences.
+
+- Sign in and call GET /api/v1/purchase-orders/lookups for valid supplier and department IDs. The local seed includes 15 fictional suppliers and six sample exchange rates. These rates are for development only.
+- POST /api/v1/purchase-orders with a fresh UUID in requestId. An incomplete draft can be saved. Send a new UUID and reviewed set to true when copying. A duplicate UUID returns HTTP 409 and leaves the sequence unchanged.
+- Use the latest version on every subsequent mutation, including line deletion. Refresh after a 409. Order numbers, ownership, workflow status, totals, balances and approval fields are server-managed.
+- Use decimal strings for quantities (up to three places), unit prices and discounts (two places). Numeric inputs are also accepted. Monetary outputs are decimal strings. Each line rounds to two places before summation. The order stores an exchange-rate snapshot. Changing currency keeps numeric unit prices, so review them before submission.
+- DEMO01 can submit its own draft to Petroleum. DEMO02 can review other users' Petroleum orders. DEMO08 can register deliveries and DEMO03 can manage cancellations and reversals. Use the original receipt IDs to reverse selected amounts. The same actor cannot approve their own purchase.
+- List results use ascending numeric order by default. Creation date filters include both boundary dates in UTC. Receipt dates are calendar dates validated against Europe/Oslo. Use ISO YYYY-MM-DD dates.
+- Submit line comments or line cancellations with a list of lineIds and a message. Cancellation requires a reason in message. Existing receipts must be reversed before cancelling that line. At least one active line must remain.
+
+Each mutation writes its audit event in the same MySQL transaction. Approval history is recorded in AuditLog. Each receipt row belongs to one order line, with batchId grouping a single delivery. Phase 8 will connect the browser interface to these endpoints. PDF, email and file storage remain scheduled for Phase 12.

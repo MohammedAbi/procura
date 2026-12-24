@@ -19,3 +19,7 @@ coverage/
 tmp/
 Thumbs.db
 Desktop.ini
+
+# Local MySQL instance and generated Prisma client
+backend/.local/
+backend/src/generated/
