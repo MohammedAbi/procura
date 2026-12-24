@@ -1,0 +1,198 @@
+@reference "../../styles/theme.css";
+main:has(> .po) {
+  padding: 0;
+  min-width: 0;
+}
+.po {
+  @apply flex flex-col bg-surface text-label;
+  height: calc(100dvh - 49px);
+  min-height: fit-content;
+}
+.po :is(button, summary) {
+  @apply flex shrink-0 items-center gap-1 whitespace-nowrap rounded-panel px-2 h-button;
+}
+.po summary {
+  cursor: pointer;
+  list-style: none;
+}
+.po :is(button:enabled, summary):hover,
+.po details[open] summary {
+  background: var(--color-hover);
+}
+.po button:disabled {
+  color: #626970;
+  cursor: not-allowed;
+}
+.po svg {
+  width: 15px;
+  height: 15px;
+}
+.po details button {
+  width: 100%;
+}
+.po .tools {
+  @apply flex shrink-0 items-center overflow-x-auto border-b border-line bg-toolbar px-1;
+}
+.po
+  > .tools
+  button:is(:nth-child(2), :nth-child(5), :nth-child(9), :nth-child(11)) {
+  border-left: 1px solid var(--color-strong);
+  border-radius: 0;
+}
+.po .statusbar {
+  @apply flex flex-wrap items-center gap-2 px-3 pt-2;
+}
+.po h1 {
+  margin-right: 8px;
+}
+.po .statusbar button {
+  @apply justify-center font-medium border-2 border-transparent;
+  min-width: 106px;
+}
+.po .statusbar button[aria-pressed="true"] {
+  border-color: var(--color-ink);
+  font-weight: 600;
+}
+.po .statusbar button:focus-visible {
+  outline-offset: 1px;
+}
+.po .statusbar button[data-status="DRAFT"] {
+  background: #cbd5e1;
+  color: #1e293b;
+}
+.po .statusbar button[data-status="PENDING_APPROVAL"] {
+  background: #fde68a;
+  color: #422006;
+}
+.po .statusbar button[data-status="APPROVED"] {
+  background: #86efac;
+  color: #14532d;
+}
+.po .statusbar button[data-status="RECEIVED"] {
+  background: #93c5fd;
+  color: #1e3a8a;
+}
+.po .statusbar button[data-status="CANCELLED"] {
+  background: #fca5a5;
+  color: #7f1d1d;
+}
+.po .filters {
+  @apply flex flex-wrap items-end gap-2 border-b border-strong px-3 py-2;
+}
+.po .filters label:has(input:not([type="checkbox"])) {
+  flex: 1 1 124px;
+  min-width: 0;
+}
+.po .filters label:has(input[type="date"]) {
+  flex-basis: 144px;
+}
+.po .filters input:not([type="checkbox"]) {
+  @apply block w-full h-input rounded-panel border border-strong bg-input px-1;
+}
+.po .filters button {
+  @apply border border-strong bg-toolbar;
+}
+.po input {
+  accent-color: var(--color-focus);
+}
+.po .pane {
+  @apply flex flex-col h-full min-w-0 overflow-hidden;
+}
+.po [role="separator"] {
+  background: var(--color-line);
+}
+.po [role="separator"]:hover {
+  background: var(--color-strong);
+}
+.po h2 {
+  @apply flex items-center px-2 h-button shrink-0 bg-toolbar font-semibold text-body whitespace-nowrap;
+}
+.po .pane > h2 {
+  border-bottom: 1px solid var(--color-line);
+}
+.po table {
+  @apply table-fixed text-table text-left whitespace-nowrap;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.po th,
+.po td {
+  @apply border-r border-b border-line truncate;
+}
+.po th {
+  @apply sticky top-0 bg-table-header font-semibold h-table-header z-10;
+}
+.po th button {
+  width: 100%;
+  overflow: hidden;
+  border-radius: 0;
+}
+.po .resize-handle {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 6px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.po td {
+  @apply px-2 h-row;
+}
+.po td button {
+  padding: 0;
+  height: auto;
+}
+.po tbody tr {
+  background: var(--color-surface);
+}
+.po tbody tr:hover {
+  background: var(--color-hover);
+}
+.po tr[aria-selected] {
+  cursor: pointer;
+}
+.po tr[aria-selected="true"] {
+  background: var(--color-selected);
+}
+@media (max-width: 900px) {
+  .po {
+    height: auto;
+  }
+  .po > div:last-child {
+    flex: none;
+    height: 700px;
+  }
+  .po .statusbar button {
+    min-width: 90px;
+  }
+  .po .pane dl > div {
+    display: block;
+  }
+}
+@media (max-width: 640px) {
+  .po > div:last-child {
+    height: 950px;
+  }
+  .po .pane dl > div {
+    display: grid;
+  }
+  .po details:nth-child(n + 3) > div {
+    right: 0;
+  }
+}
+.po .line-check {
+  width: 40px;
+  text-align: center;
+  position: sticky;
+  left: 0;
+}
+.po td.line-check {
+  background: inherit;
+}
+.po th.line-check {
+  z-index: 2;
+}
+.po .line-check input {
+  vertical-align: middle;
+  width: 16px;
+  height: 16px;
+}

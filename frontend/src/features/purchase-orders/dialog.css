@@ -1,0 +1,153 @@
+@reference "../../styles/theme.css";
+body:has(.order-dialog[open]) {
+  overflow: hidden;
+}
+.order-dialog {
+  @apply m-auto border border-strong rounded-panel bg-surface text-ink text-label;
+  width: min(94vw, 1600px);
+  max-height: 95dvh;
+  &::backdrop {
+    background: rgb(33 37 41 / 28%);
+  }
+  form {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(95dvh - 2px);
+  }
+  header,
+  footer,
+  .line-tools {
+    @apply flex flex-wrap items-center gap-2 bg-toolbar px-3 py-2;
+  }
+  header,
+  footer {
+    flex: none;
+  }
+  header {
+    @apply border-b border-strong;
+  }
+  footer {
+    @apply border-t border-strong;
+  }
+  button {
+    @apply h-button rounded-panel border border-strong bg-surface px-2 font-medium;
+  }
+  button:enabled:hover {
+    @apply bg-hover border-focus;
+  }
+  button:disabled {
+    @apply bg-disabled text-secondary;
+    opacity: 0.75;
+  }
+  .dialog-body {
+    @apply min-h-0 overflow-auto p-3;
+  }
+  .information,
+  .flags,
+  .fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+  }
+  .information > div {
+    min-width: 0;
+  }
+  .information fieldset {
+    @apply min-w-0 rounded-panel border border-line p-2 mb-2;
+  }
+  legend {
+    @apply px-1 font-semibold text-body;
+  }
+  label {
+    display: block;
+    min-width: 0;
+  }
+  .wide {
+    grid-column: 1/-1;
+  }
+  input:not([type="checkbox"]),
+  select,
+  textarea {
+    @apply block w-full min-w-0 rounded-panel border border-strong bg-input px-2;
+  }
+  input:not([type="checkbox"]),
+  select:not([size]) {
+    height: var(--spacing-input);
+  }
+  textarea {
+    @apply mb-2 py-1;
+  }
+  :is(input, select, textarea):disabled {
+    @apply bg-disabled text-ink;
+    opacity: 1;
+  }
+  input[type="checkbox"] {
+    accent-color: var(--color-focus);
+  }
+  .flag {
+    @apply flex items-center gap-2 min-h-8;
+  }
+  summary {
+    @apply cursor-pointer text-support underline text-secondary;
+  }
+  .editor {
+    @apply border border-strong;
+  }
+  .line-scroll {
+    overflow: auto;
+    max-height: 36vh;
+  }
+  table {
+    width: 100%;
+    white-space: nowrap;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+  th,
+  td {
+    @apply border-b border-r border-line px-1 h-row;
+  }
+  th {
+    @apply sticky top-0 bg-table-header text-left h-table-header font-semibold;
+  }
+  tr[aria-selected="true"] {
+    background: var(--color-selected);
+  }
+  td input:not([type="checkbox"]) {
+    min-width: 92px;
+    border-color: transparent;
+    background: transparent;
+    height: 30px;
+    padding: 0 4px;
+  }
+  td input[type="number"] {
+    text-align: right;
+  }
+  td:nth-child(6) {
+    width: 30%;
+    min-width: 220px;
+  }
+  @media (max-width: 930px) {
+    .information {
+      grid-template-columns: 1fr;
+    }
+  }
+  @media (max-width: 570px) {
+    .fields,
+    .flags {
+      grid-template-columns: 1fr;
+    }
+    footer,
+    header {
+      gap: 4px;
+      padding: 4px;
+    }
+    footer {
+      max-height: 30dvh;
+      overflow: auto;
+    }
+  }
+}
+.order-dialog.workflow {
+  width: min(94vw, 620px);
+}
