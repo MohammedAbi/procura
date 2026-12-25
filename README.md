@@ -2,9 +2,151 @@
 
 Procura is an internal application for laboratory and technical service teams to manage purchase orders, customer quotations and shipments.
 
-## Phase 7 — Purchase Order Backend
+## Project status
 
-The frontend provides horizontal navigation, a responsive module launcher, a purchase order workspace with editable demo drafts, temporary quotation and shipment pages, a keyboard guide at `/help` and a fallback for unknown paths. The Express API provides MySQL-backed authentication, session management, purchase order processing and permission checks. The frontend continues to use the fictional purchase order service until Phase 8.
+Phase 12 is implemented and tested locally. The next phase is **Phase 13 — Quality Assurance**, covering regression tests, keyboard accessibility, performance, security and deployment preparation. This is a development build. Email stays local and production PDF uploads remain disabled pending malware scanning.
+
+For a new installation, follow [Backend installation](#backend-installation) and [Frontend installation](#frontend-installation). See [AGENTS.md](AGENTS.md) for the current scope and [OpenAPI](docs/openapi.yaml) for the API contract.
+
+### Local workflow checks
+
+| Module | Demo account | What to verify |
+| --- | --- | --- |
+| Purchase Orders | DEMO01 → DEMO02 → DEMO03 | Submit a draft, approve with a different user, then review the PDF and save a local email preview. |
+| Quotations | DEMO07 | Create a draft, preview the PDF, record it as sent and register customer acceptance. |
+| Shipments | DEMO08 | Register outgoing samples, mark ready, preview labels and reopen the archived packing list after dispatch. |
+| Administration | DEMO10 | Review document templates and search audit history by PO number. |
+
+Demo passwords come from the local seed configuration. Record numbers vary by database. A customer quotation can be linked to a rechargeable purchase order after acceptance. Shipments can be created independently.
+
+## Phase 12 — Documents and communication
+
+Run `npm run migrate` and `npm run generate` in `backend` before restarting an existing API. The migration adds document storage and language fields. Generated files and saved previews are stored in MySQL. Include them in database backups.
+
+Choose **Document Language** when editing a purchase order, quotation or shipment. This controls fixed headings and template text in English or Norwegian Bokmål. Check manual descriptions, addresses and messages separately. The application does not translate free text. Existing POs without an explicit document language retain English headings.
+
+- **Purchase Orders** — As the creator or a purchasing manager (DEMO03), select an approved or received order and choose **Preview Email**. Review the address, template and attached PDF. **Save Local Preview** records a snapshot under the matching PDF in Attachments and creates an audit event. Editing the preview recipient leaves the supplier register unchanged.
+- **Quotations** — As Sales (DEMO07), preview a draft PDF and review the email before recording the quotation as sent. New revisions inherit the language.
+- **Shipments** — As Logistics (DEMO08), open a ready, shipped or delivered shipment. Preview **Shipping Label** or **Packing List**. The first preview archives that version. Reopen it under **Generated Documents** even after dispatch. Earlier unarchived versions cannot be reconstructed.
+
+Email previews are local. No message is delivered and no SMTP credentials are needed.
+
+## Phase 11 — Shipments
+
+Sign in as **DEMO08** (Logistics) and open [Shipments](http://localhost:5173/shipments). The module requires `shipments.manage`. Shipment numbering starts at SH00001 independently of orders and quotations.
+
+For an existing installation, run `npm run migrate` and `npm run generate` from `backend`, then restart the API. Optional local demo data is available with `npm run seed -- --shipments-only`. This creates 15 fictional examples only if the shipment table is empty. For the separate local test database, use `npm run migrate:test` and `npm run test:integration`.
+
+1. Choose **New Shipment**. Fill the recipient from Customers or Suppliers, or type a one-off address. A lookup copies contact details into the shipment. Editing the shipment leaves the register unchanged.
+2. Optionally select an accessible approved or received PO and use its supplier as recipient. LIMS job numbers are optional. Shipments have no quotation dependency.
+3. Enter the carrier, shipping method, contents and package details. Each row represents one physical package. Quantity counts items inside it. Enter dimensions in cm and packed weight in kg or g. Multiple packages may use different weight units. **Save Draft** keeps the record in your private **My New** view.
+4. Choose **Mark Ready** to validate the address and packages and share the shipment with Logistics. Edit if necessary before dispatch. Reprint after changes. **Shipping Label** previews one A5 address label per package. **Packing List** previews an A4 contents list. The packing list includes sample IDs and package references. Both documents include handling instructions. Internal PO and LIMS fields, comments and shipping cost stay off both documents.
+5. **Register Shipment** records actual dispatch. Enter the tracking number then or update it in **Shipped**. **Track Shipment** opens a carrier website for Bring, Posten, DHL, UPS or FedEx. No carrier booking, postage purchase or automatic status updates occur. Overdue shipments use the Oslo calendar date.
+6. **Confirm Delivery** records the actual delivery date. Draft and ready shipments can instead be cancelled with a reason. **Copy to New** resets dates, tracking, internal references, sample IDs, cost and attachments. Review the copied address, handling instructions and contents.
+7. **Attach PDF** retains internal shipment documents (up to five PDFs and 5 MiB combined). Production uploads remain disabled pending malware scanning. The history records changes, document generation and who performed each action.
+
+## PDF filenames
+
+New purchase order PDFs use the supplier and document date, for example `PO12334_Shell_121226.pdf`. Quotation downloads use the customer and quotation date, for example `QT00002_R2_Nordfjord_Marine_251226.pdf`. Dates use DDMMYY. The R2 suffix on the quotation number identifies revision 2. New draft previews carry a DRAFT watermark on every page. Issuing creates a separate PDF. Use Download for the suggested filename if the browser print dialog chooses another name.
+
+## Phase 10.3C — Acceptance and supporting documents
+
+Run `npm run migrate` and `npm run generate` from `backend` before starting an existing local installation. Use `npm run migrate:test` for the separate test database.
+
+1. In Quotations, select a Sent or Under Review revision. Choose **Register Acceptance** and enter the customer's acceptance date and a reason. The date must be within the validity period and no later than today in Oslo. An optional customer confirmation or PO number is searchable separately from the original customer reference.
+2. Attach supporting PDFs during acceptance or use **Attach PDF** on the current Sent, Under Review or Accepted revision. Save email confirmations as PDF. The limit is five files and 5 MiB combined per revision. Check the file and revision first. Evidence is retained without an edit or delete action.
+3. Open **View Details** to download files and see the revision history, including who recorded acceptance and when. The customer acceptance date and the audit timestamp are separate. Older acceptances with no date or confirmation show “Not recorded”.
+
+The evidence, decision details and history are internal to authorized quotation users. They are excluded from external documents and are never carried over to another revision. Uploads require a malware scanning integration before production use and are blocked in production until then. Acceptance without a file remains available.
+
+## Phase 10.3 — Order and quotation review
+
+Rechargeable drafts may be incomplete. Submission and approval require an active customer. Linking a quotation remains optional. **Already Ordered** records a purchase made before approval and requires a justification. Review supplier quote details and attachments after changing suppliers. Confidentiality warnings are advisory and apply to the application’s preview, print and download controls.
+
+Changing a quotation currency keeps numeric unit prices unchanged. Confirm and review those prices before issuing. Sent and under-review quotations show expiry reminders for their final seven days, using the Oslo date.
+
+## Phase 10.1 — Optional links between quotations and purchase orders
+
+Sales can enter internal LIMS job numbers on a draft quotation or open an accepted quotation and use **Save LIMS Numbers**. Enter up to 100 distinct numbers separated by commas. Search quotations by job number. Revisions retain these references and copies clear them. Updating accepted job references preserves the issued PDF and email preview. The references are stored locally without a live LIMS connection.
+
+Multiple purchase orders can reference the same accepted revision. Changing customers clears the link. Linking a quotation leaves supplier pricing and LIMS fields unchanged. Only the supplier-facing LIMS field appears on the supplier PDF.
+
+## Phase 10 — Customer quotations
+
+Open [Quotations](http://localhost:5173/quotations) with the Sales account DEMO07. The API requires `quotations.manage`. For existing local installations with demo customers, run `npm run migrate` and `npm run seed -- --quotations-only` in `backend`. Seeding adds 20 fictional quotations across the seven views only when there are no quotations.
+
+1. Choose **New Quotation** and an active customer. Review the contact, address, department, payment terms, currency and dates. The default validity is 30 days.
+2. Enter manual analysis or service lines. Prices exclude VAT. The server rounds each discounted line to two decimals before summing. Save with Ctrl+S. **Copy to New** resets dates, reference and internal comments and assigns a new number on save.
+3. Select a row and choose **Preview PDF** or **Print**. The document includes external information only. Choose **Preview Email** and then **Save Preview and Mark Sent** to record a local preview. No outbound mail is delivered. Expand the saved preview below the lines to review it.
+4. Mark a sent quotation Under Review or register acceptance or rejection. Decisions and cancellations require a reason. Sent and under-review quotations expire after the valid-until day in Oslo.
+5. **New Revision** keeps the QT number, increments the revision and creates a draft with fresh dates. Select a previous revision below the table to inspect its locked contents, PDF and local email preview.
+
+## Phase 9.9 — Customer register
+
+Open [Administration → Customers](http://localhost:5173/administration?view=customers) as Sales (DEMO07) or Administrator (DEMO10). Both roles have `customers.manage`. Search by number, name, organization, VAT number, city, email, contact or LIMS reference. Select the customer number to edit. Use Ctrl+S to save or Escape to close. The status filter includes inactive records for reactivation.
+
+The register supports multiple contacts and delivery addresses, a separate invoice address, PDF or electronic invoicing, currency, payment terms and a PO requirement. The optional customer LIMS reference is a stored identifier. There is no live LIMS connection. Changes record the editor, timestamp and audit event. Refresh before editing again after a version conflict.
+
+On a purchase order, enable **Recharge to Customer** and select an active customer. The order stores the ID and a copy of the name. Previously saved names remain on historical orders. This selection does not expose customer contacts, billing details or internal comments to the supplier.
+
+For an existing local demo installation with seeded users, run `npm run migrate` and `npm run seed -- --customers-only` in `backend` to add the 15 fictional customers. A full seed also includes these customers.
+
+## Phase 9.8B — Purchase order VAT
+
+Open Administration → Financial Settings as an administrator and save a default of 25%, 15%, 12% or 0%. The initial rate is 25%. This applies only to new lines. Copied and duplicated lines retain any saved VAT selection. Check each line against the supplier quotation. Country and currency never select the VAT treatment automatically.
+
+Enter unit prices excluding VAT. Each discounted line is rounded to two decimal places, then VAT is calculated and rounded per line. Zero-rated and exempt purchases are separate choices. Reverse charge 25% records buyer-assessed VAT separately and adds nothing to the supplier payment. This option covers the 25% case only. Procura does not determine tax eligibility or file returns.
+
+The order list, existing total and NOK conversion remain net of VAT. The editor, summary, approval dialog and supplier PDF show VAT and the payable total. VAT registration numbers appear when available. Existing orders without VAT retain their values and show Not recorded. Select VAT on any older draft lines before submission. Previously generated PDFs remain available.
+
+System labels are English. New installations and installations with untouched document settings default to English. Administration → Documents preserves an explicitly configured language and offers Norwegian templates.
+
+## Phase 9.8 — Purchase order PDF generation and preview
+
+Under Order References, enter Our Reference Name (up to 150 characters) and an optional LIMS Number (up to 80 characters). Each appears separately on the supplier PDF when filled. Internal LIMS entries stay private. Copying clears both fields.
+
+Install dependencies in both applications and run the backend generation and migration commands below. The server uses PDFKit with embedded DejaVu Sans fonts. PDF.js loads when the preview opens.
+
+1. Select an approved or received order. Choose **Print → Preview PDF** to generate and archive the supplier document. The toolbar Print button opens the preview unless Direct Print is selected. **Print → Print Purchase Order** always requests printing.
+2. Use the arrows to change pages, select zoom, or use Download. Escape closes the preview. Ctrl+P or Cmd+P requests the browser print dialog. If the browser blocks embedded printing, use Open PDF and print there.
+3. Open **Attachments** to preview or download a specific saved revision. Order access controls apply to every request. A new revision is saved and audited only when the latest generation inputs change. Generating a document does not advance the order workflow.
+
+The order’s Document Language field selects English or Norwegian Bokmål. The PDF uses the current company profile, uploaded logo, document title, footer and supplier address, together with the saved order description, delivery details, quotation reference, active lines, discounts, original currency totals and external supplier message. Review these fields before sharing. Internal justification, job references, cost centres, comments, NOK conversions and receipt history are excluded. Previous PDFs remain unchanged when settings or order lines change. Shipping labels and packing lists are available in Shipments.
+
+## Phase 9.7 — Company settings and purchase order documents
+
+Run the backend installation and migration steps below. The migration initializes the existing company and templates without rewriting purchase orders. Sign in as DEMO10 to edit settings. Other signed-in users can view them. Only administrators have `settings.manage` by default.
+
+- **Administration → Company** manages company name, address, organization and VAT numbers, contact information, logo and up to 20 additional delivery locations. Main laboratory follows the company address. Other addresses are independent. Upload a PNG or JPEG up to 1 MiB and 4096 × 4096 pixels. Sharp decodes the image and stores a PNG no larger than 640 × 240. Use default logo restores the flask icon.
+- **Administration → Documents** sets the default document language on new orders. Choose English or Norwegian Bokmål under Template language to edit the title, supplier message, footer and email text independently. Supplier messages are inserted on demand in the order editor. Copies keep their original language and message. Saved addresses and messages remain unchanged.
+- Save with Ctrl+S, Cmd+S or Save settings. The sections have separate versions. An outdated save returns a conflict. Reload and review the other changes before retrying. Audit events identify the editor, section and version.
+- The text preview displays supplier-facing content. Use the purchase order workspace to generate the PDF.
+
+## Phase 9.6 — Administration and navigation
+
+Use Administration in the header to access company information, departments, suppliers, financial settings and documents. Company details and supplier message templates display the same configuration used on Home and in purchase orders. Users and Permissions requires users.read and shows role assignments and permissions with roles.read. Audit Log requires audit.read and shows a chronological summary of events, newest first. Both views are read-only.
+
+Select a department’s active cost centre count to open its centres, or use All Cost Centres. On a draft PO, select a supplier and choose Supplier Details to view or edit their record without replacing custom order contact fields. Authorized buyers can also choose Cannot find the supplier? → New Supplier.
+
+Previous register links redirect to the relevant Administration tab. Links to retired catalogue pages open Company.
+
+## Phase 9.5 — Monthly exchange rates
+
+Open Administration → Financial Settings → Exchange Rates. Purchasing managers and administrators (DEMO03 and DEMO10 locally) can select Next, copy the previous month, review the figures from Finance and save. Enter NOK per one foreign currency unit with up to six decimal places. A comma or period works in the register. NOK always equals one.
+
+You can revise current and future months. Past months are read-only. The register shows the latest editor and time. The audit log records each change. The original December 2026 seed values are fictional and have no recorded editor.
+
+New purchases and copies use the current Oslo monthly rate when first saved. Existing orders, including saved drafts, keep their recorded rate across corrections, edits, month changes, submission and reactivation. Changing the purchase currency selects a new rate. Drafts without a rate can preview a newly available rate and capture it on the next save or submission. Missing rates block submission. No external rate service is used.
+
+## Phase 9.4B — Manual purchase orders and supplier quotations
+
+Open Purchase Orders → New Order. Select a supplier, department and product category. Enter an order description and, if available, the supplier quotation reference and date. Check Document Language for the supplier. Keep internal notes in Justification.
+
+Use Add Line for each item or service. Enter a description, quantity, unit and unit price. Supplier item numbers and discounts are optional. For example, three analyses at NOK 500 with a 10% discount total NOK 1 350,00. The API recalculates totals in the order currency and NOK. Review prices if you change currency. See the monthly register for applicable rates.
+
+Attach up to five quotation PDFs per order (5 MiB combined). Save the draft to persist additions or removals. Authorized reviewers can use View Quotation from the order, attachment panel or approval dialog. Copy to New clears quotation details and files. Apply the backend migration before testing. MySQL stores file bytes with the order and access follows order permissions. PDF checks cover format markers only. Production uploads are blocked pending malware scanning.
+
+The React workspace uses TanStack Query to load authorized purchase orders and submit changes to the Express API. MySQL stores orders, receipts, reversals and audit history.
 
 ## Frontend installation
 
@@ -16,7 +158,7 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. No environment variables are required.
+Start the backend as described below, then open http://localhost:5173 and sign in with a seeded user. The Vite server forwards /api to http://127.0.0.1:3001 by default. Set PROCURA_API_TARGET to override the upstream address. The browser origin must match FRONTEND_ORIGIN in the backend. A production host must proxy /api to Express on the same origin.
 
 ## Frontend stack
 
@@ -42,9 +184,9 @@ Run these from `frontend/`.
 
 - `AGENTS.md` contains the specification and roadmap.
 - `frontend/src/app/` contains route definitions and navigation configuration.
-- `frontend/src/components/` contains the shared shell and temporary page.
+- `frontend/src/components/` contains the shared shell and reusable controls.
 - `frontend/src/styles/` contains theme tokens and base styles.
-- `frontend/src/features/` contains the homepage and future modules.
+- `frontend/src/features/` contains the launcher, purchase orders, quotations, shipments, registers and administration. Session handling and the shared API client live in `src/app/providers/` and `src/services/`.
 - `backend/` contains the Node API, Prisma schema, migrations and automated tests.
 - `docs/openapi.yaml` describes the HTTP endpoints.
 
@@ -52,11 +194,11 @@ Git omits empty directories. Create them as needed after cloning. A production h
 
 Procura follows a modular monolith architecture. The current frontend shares one navigation configuration between the shell and router. Keep module-specific UI in its feature folder and reusable UI in components. The backend separates HTTP routes, middleware, configuration and authentication services.
 
-The launcher uses fictional company details from `frontend/src/app/config/company.ts`. Administration settings, the product register and authenticated sessions are pending. Product List and Sign Out remain disabled until their services are available.
+The launcher reads company information from Administration → Company.
 
 ## Backend installation
 
-Use Node.js 24.14 or newer within 24.x, npm 11 and MySQL. Commands below run in `backend/`. The frontend can still be started independently.
+Use Node.js 24.14 or newer within 24.x, npm 11 and MySQL. Commands below run in `backend/`. The browser requires a running API.
 
 1. Provision separate empty schemas named `procura_development` and `procura_test` on a local MySQL server. Give each schema its own migration account with schema DDL privileges and application account with SELECT, INSERT, UPDATE and DELETE on that schema. Use UTF-8 and UTC. Never point tests at development or production data.
 2. For a fresh checkout, create `.env` and `.env.test` from `.env.example`. Use the corresponding database URLs, URL-encoded credentials, independent SESSION_SECRET and SEED_PASSWORD values, and NODE_ENV set to development or test respectively. Generate each secret separately with `openssl rand -hex 32`. Keep those files private. With MySQL caching SHA-2 authentication, configure TLS or supply a trusted server public key path using `?cachingRsaPublicKey=/path/to/public_key.pem` on the application URL.
@@ -92,33 +234,77 @@ npm run build
 npm start
 ```
 
-The integration script uses Supertest and the isolated local test database. It creates sessions, fictional purchase orders, receipts and audit events without resetting records. Each run advances only the test PO sequence. Run `npm audit` when changing packages. The npm overrides for effect and mysql2 keep Prisma 7 tooling on patched transitive releases.
+The integration script uses Supertest and the isolated local test database. It creates sessions, fictional purchase orders, receipts and audit events without resetting records. Runs can advance multiple record sequences in the test database. Run `npm audit` when changing packages. The npm overrides for effect and mysql2 keep Prisma 7 tooling on patched transitive releases.
 
-## Purchase order demo
+## Product and price data
 
-Open `/purchase-orders` to browse 100 fictional orders as DEMO01. My New includes only this user's drafts. The selected status and filters are stored in the URL. Orders default to ascending PO number across all pages. Order lines default to ascending line number. Click a column heading to change the sort direction. Sorting, search and pagination run locally. The typed mock service in `src/features/purchase-orders/mockOrders.ts` is the only data source. No production API or real files are connected.
+The product catalogue and purchase price pages are retired. Existing products, supplier links and price history remain in MySQL. Purchase orders use manually entered lines.
 
-Use the arrow keys on a selected row to move between orders. Enter opens the order dialog. Drag panel dividers or column edges to resize them. With a column header focused, use Alt and Left or Right to resize. Options provides column visibility and layout reset. Layout preferences are stored in this browser. File and printing controls are reserved for later phases.
+Purchase orders and customer quotations use manual entry for item numbers, descriptions, quantities, units and prices. Calculate totals automatically. Skip standard and customer-specific price lists. Neither workflow requires a product record.
+
+## Departments and cost centres
+
+Use Administration → [Departments](/administration?view=departments) or [Cost Centres](/administration?view=cost-centres). Signed-in staff can browse, search, filter and sort. DEMO10 has the `departments.manage` administrator permission. Select a name to edit, Ctrl+S to save or Escape to close. Changes are versioned and audited. Records can be deactivated and reactivated. Departments with active users or active cost centres cannot be deactivated.
+
+Each cost centre has a code unique within its department. Once referenced by an order, its code and department are fixed. Its descriptive name can still change. The migration links existing order codes to their departments while preserving the original text. Run the local seed after migration for one default cost centre per demo department.
+
+Purchase orders use the active cost centres of the selected department. Selecting a different department clears the cost centre. A blank selection is permitted. The API validates the department and centre on save, submission and approval. The full register is visible independently of permission to purchase for a department.
+
+## Supplier register
+
+Open Administration → Suppliers at `/administration?view=suppliers`. Search by supplier number, company, organization number, contact, email, telephone, city or country. Choose Active, Inactive or All and click column headings to sort. The browser filters and sorts the full list.
+
+Signed-in staff can inspect records. DEMO03 has `suppliers.manage` and can create, edit, deactivate and reactivate suppliers. Select a company to open it. Ctrl+S saves and Escape closes. Supplier numbers are assigned from the permanent database ID, starting with S1001. The API checks the record version on changes, rejects duplicate company names and nonblank organization numbers, and records each change in the audit log. Deactivation preserves existing order links.
+
+New and migrated suppliers start with **Pending Approval** and **Unknown** VAT registration. Sign in as DEMO03 and select a supplier’s approval status to record a decision. Rejection and suspension require a reason. The register shows the latest decision, user and time. The audit log retains previous decisions. Approval is independent of activation. Active suppliers can be saved on drafts, but both submission and purchase order approval require an active, approved supplier. Existing approved orders and receipts keep their workflow state.
+
+Set VAT Registered to Yes and specify the country. For Norway the server formats the nine organization digits as `NO#########MVA`. For other countries enter the registration number manually. No or Unknown clears the stored VAT number. Procura does not verify registration with external tax authorities.
+
+The Invoicing section stores PDF or electronic invoice preferences, a separate PDF email, electronic address, invoice reference and PO number requirement. These are instructions for staff. No invoices are sent and electronic addresses are not verified against a network. Filter the register by format to find missing preferences. Last Updated displays Oslo time and the user who created, edited or changed the status of the record. Earlier records without matching audit evidence show “Not recorded”.
+
+In a purchase order, enter an active company name, supplier number or organization number. The first contact supplies the initial contact and email. Choose another contact or delivery location as needed. Currency defaults only before lines are added. Delivery time in calendar days fills a blank expected date. Managers can open New Supplier under Cannot find the supplier? without leaving the draft.
+
+Run `npm run migrate` in backend before starting an existing installation. Local demo installations can use `npm run seed` to fill missing fictional contact defaults. Use the corresponding test commands for the isolated test database.
+
+## Administrator purchase order access
+
+In **Administration → Audit Log**, enter a purchase order number such as `PO00013` or `13` and press Enter. The search covers all pages and the filtered URL can be bookmarked. Choose **Clear** to restore all events.
+
+Administrators (DEMO10) have `orders.read.all`. Select the current status and clear **My Orders** to inspect orders across departments. Under **My New**, check **Include other drafts** to see other users’ drafts. Open **Order history** to review receipts and reversals. The attachments panel exposes existing supplier files and saved PDFs. For orders visible only through this permission, Print and Preview use the latest saved PDF and are unavailable until one exists.
+
+The permission grants no editing, copying, document generation, approval, cancellation, receiving or reversal rights. Existing rights on personal orders and independently assigned business roles still apply.
+
+## Purchase order workspace
+
+In Supplier Information, enter the supplier’s quote number and date and attach their PDF. For rechargeable purchases, enable **Recharge to Customer**. Select an accepted quotation to fill the customer and customer reference, or choose a customer first to filter quotations. Clearing the customer resets the link. The project number remains editable. Recharge details are internal.
+
+Open an accepted quotation to see linked PO numbers and statuses for that revision. Draft visibility, supplier names and net costs follow PO read permissions. These internal links stay off customer documents.
+
+Review supplier-facing text before submitting or approving. Procura warns when the registered customer name appears in checked text, including line descriptions. It cannot detect aliases or guarantee confidentiality. Review missing supplier address fields in the supplier register and confirm the order currency. Our Reference and supplier LIMS remain optional. Generating a new PDF preserves earlier versions.
+
+Open `/purchase-orders` after signing in. My New shows your drafts. Status and filters are stored in the URL. The API filters and pages orders in ascending PO number by default. Click a heading to sort. For supplier reference, comment and control flags, the browser sorts the complete filtered result fetched in batches of 100.
+
+Use the arrow keys on a selected row to move between orders. Enter opens the order dialog. Drag panel dividers or column edges to resize them. With a column header focused, use Alt and Left or Right to resize. Options provides column visibility and layout reset. Layout preferences are stored in this browser. Open Attachments to review archived PDFs and saved local email previews.
 
 ### Drafts and pricing
 
 Use New Order, Copy to New or an order number to open the dialog. Only My New drafts can be edited. Save with Ctrl+S or use Save and Close. Escape closes the dialog with a prompt for unsaved changes. Copies start in My New after the first save and require delivery date and price review.
 
-Use fictional data only. Demo orders, including internal notes, history and receipts, persist in this browser's local storage under `procura.demo.drafts.v1`. These records and numbers are local to one browser profile. They have no production authorization, concurrency guarantees or database backing.
+Legacy demo orders remain untouched in browser storage and are excluded from the live workspace. The application stores only layout preferences locally.
 
-React Hook Form manages fields and order lines. The demonstration catalogue quotes numeric prices in the selected order currency. Changing currency relabels unit prices, so review them before saving. Decimal.js rounds each discounted line to two places before summing. The NOK preview uses fixed fictional rates dated 01.12.2026. The separate backend calculates authoritative amounts and assigns permanent references for API-created orders.
+React Hook Form manages fields and order lines. Changing the supplier or currency preserves existing numeric prices and discounts, so review them before saving. Decimal.js rounds each discounted line to two places before summing. The NOK preview uses fixed fictional rates dated 01.12.2026. The backend calculates authoritative amounts and assigns permanent references for API-created orders.
 
-### Simulated workflow
+### Local workflow test
 
-Use the Demo user selector on the menu bar. Reloading resets the actor to DEMO01. Every simulated user has employee permissions to create orders, edit and submit their own drafts, cancel their own drafts or pending orders, reactivate their own cancelled orders and receive their own approved orders. My New always shows the selected user's drafts. Other status lists are shared across demo departments.
+Use the local seed password and sign out between accounts. Keep the Order Number filter set to the new reference to follow it across accounts.
 
-1. As DEMO01, open a draft and select Submit for Approval. Select a registered supplier, enter the required order information and include at least one valid line. Investments need a CAR reference.
-2. Switch to DEMO02 or DEMO04 to approve another user's pending order. Use Actions → Return for Correction to send it back with a reason.
-3. Switch to DEMO08 (Logistics). In Order Lines, check the items delivered and choose Receive Item. Adjust each selected quantity before confirming. Receive Entire Order always includes every outstanding line. Partial receipts leave the order approved. The last receipt moves it to Received.
+1. Approve a supplier in Administration → Suppliers as DEMO03. Sign in as DEMO01. Create a Petroleum order with a listed supplier, category, description and at least one valid line. Save the draft, then submit it for approval. Investments need a CAR reference.
+2. Sign in as DEMO02 to approve a Petroleum order from DEMO01. Use Actions → Return for Correction to send it back with a reason.
+3. Sign in as DEMO08 (Logistics). Check one or more lines and choose Receive Item. Adjust the quantities before confirming. The order stays Approved until the final outstanding quantity is received. Receive Entire Order includes all outstanding lines.
 4. Switch to DEMO03 (Purchasing Manager) to reverse all or part of an original receipt with a reason. The order returns to Approved. This role may also cancel pending or approved orders without active receipts and reactivate cancelled orders.
 5. Expand Order history in the summary to inspect actions, quantities and reasons. Filters remain active across transitions. Clear My Orders when reviewing another user's orders.
 
-The role selector simulates permissions for development only. All state is local and editable outside the application. Production authorization, department restrictions and transactional persistence require the backend.
+The server checks permissions, department access and order versions. If another user changes an order, refresh and reopen it before retrying.
 
 ### Working with selected items
 
@@ -133,6 +319,7 @@ Check one or more rows in Order Lines, then choose the action. The dialog lists 
 
 The [OpenAPI contract](docs/openapi.yaml) lists the authenticated endpoints. Use [Workbench test queries](docs/workbench-test.sql) with the test account to inspect the saved orders, item balances, original receipts, reversals and audit trail. Development and test databases have independent document sequences. Browser demo records have no connection to those sequences.
 
+- POST /api/v1/purchase-orders/save saves the complete form and optionally submits it in one transaction. Include existing line IDs on edits. Omitting an editable line deletes it. Send both id and version for updates and a fresh requestId for each new order or copy.
 - Sign in and call GET /api/v1/purchase-orders/lookups for valid supplier and department IDs. The local seed includes 15 fictional suppliers and six sample exchange rates. These rates are for development only.
 - POST /api/v1/purchase-orders with a fresh UUID in requestId. An incomplete draft can be saved. Send a new UUID and reviewed set to true when copying. A duplicate UUID returns HTTP 409 and leaves the sequence unchanged.
 - Use the latest version on every subsequent mutation, including line deletion. Refresh after a 409. Order numbers, ownership, workflow status, totals, balances and approval fields are server-managed.
@@ -141,4 +328,4 @@ The [OpenAPI contract](docs/openapi.yaml) lists the authenticated endpoints. Use
 - List results use ascending numeric order by default. Creation date filters include both boundary dates in UTC. Receipt dates are calendar dates validated against Europe/Oslo. Use ISO YYYY-MM-DD dates.
 - Submit line comments or line cancellations with a list of lineIds and a message. Cancellation requires a reason in message. Existing receipts must be reversed before cancelling that line. At least one active line must remain.
 
-Each mutation writes its audit event in the same MySQL transaction. Approval history is recorded in AuditLog. Each receipt row belongs to one order line, with batchId grouping a single delivery. Phase 8 will connect the browser interface to these endpoints. PDF, email and file storage remain scheduled for Phase 12.
+Each mutation writes its audit event in the same MySQL transaction. Approval history is recorded in AuditLog. Each receipt row belongs to one order line, with batchId grouping a single delivery.

@@ -1,8 +1,22 @@
+import { pdfDisposition } from "../../lib/pdfName.js";
+import { previewEmail } from "./email.js";
+import { generatePdf } from "./documents.js";
+import { customerNumber } from "../customers/service.js";
+import { present } from "../suppliers/service.js";
+import { saveFormOrder } from "./save.js";
 import { Router, json, type Response } from "express";
 import { z } from "zod";
 import { requireAccount } from "../../middleware/session.js";
 import type { Database } from "../../lib/db.js";
-import { allow, conflict, load, missing, type Actor } from "./model.js";
+import {
+  readAccess,
+  fileMetadata,
+  allow,
+  conflict,
+  load,
+  missing,
+  type Actor,
+} from "./model.js";
 import { createOrder, copyOrder, editLine, editOrder } from "./drafts.js";
 import { detail, list, mutate, transaction } from "./repository.js";
 import { items, transition } from "./workflow.js";
@@ -12,14 +26,18 @@ import * as schema from "./schemas.js";
 function account(res: Response): Actor {
   return res.locals.user;
 }
-export function purchaseRoutes(db: Database) {
+export function purchaseRoutes(db: Database, production: boolean) {
   const router = Router();
   const root = "/purchase-orders";
   const path = root + "/:id";
   router.use(
     [root, "/receipts"],
     requireAccount(db),
-    json({ limit: "512kb" }),
+    (req, res, next) => {
+      const limit =
+        req.method === "POST" && req.path === "/save" ? "8mb" : "512kb";
+      json({ limit })(req, res, next);
+    },
     (req, _res, next) => {
       if (req.method !== "GET") z.strictObject({}).parse(req.query);
       next();
@@ -35,25 +53,165 @@ export function purchaseRoutes(db: Database) {
   router.get(root + "/lookups", async (req, res) => {
     z.strictObject({}).parse(req.query);
     allow(account(res).permissions.includes("orders.create"));
-    const [suppliers, departments] = await Promise.all([
-      db.supplier.findMany({
-        where: { active: true },
-        orderBy: { name: "asc" },
-      }),
-      db.department.findMany({
-        where: {
-          active: true,
-          ...(account(res).permissions.includes("orders.manage")
-            ? {}
-            : { id: account(res).department.id }),
-        },
-      }),
-    ]);
-    res.json({ data: { suppliers, departments } });
+    const [customerQuotations, customers, suppliers, departments] =
+      await Promise.all([
+        db.quotation.findMany({
+          where: {
+            current: true,
+            status: "ACCEPTED",
+            customer: { active: true },
+          },
+          select: {
+            id: true,
+            customerId: true,
+            number: true,
+            revision: true,
+            reference: true,
+          },
+          orderBy: { number: "asc" },
+        }),
+        db.customer.findMany({
+          where: { active: true },
+          select: { id: true, name: true },
+          orderBy: { name: "asc" },
+        }),
+        db.supplier.findMany({
+          where: { active: true },
+          orderBy: { name: "asc" },
+        }),
+        db.department.findMany({
+          orderBy: { name: "asc" },
+          select: {
+            id: true,
+            name: true,
+            costCentres: {
+              where: { active: true },
+              orderBy: { code: "asc" },
+              select: { code: true, name: true },
+            },
+          },
+          where: {
+            active: true,
+            ...(account(res).permissions.includes("orders.manage")
+              ? {}
+              : { id: account(res).department.id }),
+          },
+        }),
+      ]);
+    res.json({
+      data: {
+        suppliers: suppliers.map((row) => {
+          const {
+            id,
+            number,
+            name,
+            organization,
+            currency,
+            email,
+            contacts,
+            addresses,
+            deliveryDays,
+            approvalStatus,
+          } = present(row);
+          return {
+            address: row.address,
+            postalCode: row.postalCode,
+            city: row.city,
+            id,
+            number,
+            name,
+            organization,
+            currency,
+            email,
+            contacts,
+            addresses,
+            deliveryDays,
+            approvalStatus,
+          };
+        }),
+        customerQuotations,
+        customers: customers.map((c) => ({
+          ...c,
+          number: customerNumber(c.id),
+        })),
+        departments,
+      },
+    });
+  });
+  router.post(path + "/send-email", async (req, res) => {
+    res.json({
+      data: await previewEmail(db, account(res), res.locals.id, req.body),
+    });
+  });
+  router.post(path + "/pdfs", async (req, res) => {
+    const { version } = z.strictObject({ version: schema.id }).parse(req.body);
+    res.json({
+      data: await generatePdf(db, account(res), res.locals.id, version),
+    });
+  });
+  router.get(path + "/pdfs/:fileId", async (req, res) => {
+    const { download } = z
+      .strictObject({ download: z.literal("1").optional() })
+      .parse(req.query);
+    const file = await db.purchaseOrderPdf.findFirst({
+      where: {
+        id: z.uuid().parse(req.params.fileId),
+        orderId: res.locals.id,
+        order: readAccess(account(res)),
+      },
+      select: { name: true, content: true },
+    });
+    if (!file) missing();
+    res
+      .type("application/pdf")
+      .set("Content-Disposition", pdfDisposition(file.name, !!download))
+      .send(Buffer.from(file.content));
+  });
+  router.get(path + "/attachments", async (req, res) => {
+    z.strictObject({}).parse(req.query);
+    const order = await db.purchaseOrder.findFirst({
+      where: { id: res.locals.id, ...readAccess(account(res)) },
+      select: {
+        quotationFiles: { select: fileMetadata, orderBy: { createdAt: "asc" } },
+      },
+    });
+    if (!order) missing();
+    res.json({ data: order.quotationFiles });
+  });
+  router.get(path + "/attachments/:fileId", async (req, res) => {
+    const { download } = z
+      .strictObject({ download: z.literal("1").optional() })
+      .parse(req.query);
+    const file = await db.supplierQuotationFile.findFirst({
+      where: {
+        id: z.uuid().parse(req.params.fileId),
+        orderId: res.locals.id,
+        order: readAccess(account(res)),
+      },
+      select: { name: true, content: true },
+    });
+    if (!file) missing();
+    res.type("application/pdf");
+    res.set(
+      "Content-Disposition",
+      (download ? "attachment" : "inline") +
+        "; filename=quotation.pdf; filename*=UTF-8''" +
+        encodeURIComponent(file.name).replace(
+          /['()*]/g,
+          (c) => "%" + c.charCodeAt(0).toString(16),
+        ),
+    );
+    res.send(Buffer.from(file.content));
   });
   router.get(path, async (req, res) => {
     z.strictObject({}).parse(req.query);
     res.json({ data: await detail(db, account(res), res.locals.id) });
+  });
+  router.post(root + "/save", async (req, res) => {
+    const form = schema.saveForm.parse(req.body);
+    res
+      .status(form.id ? 200 : 201)
+      .json({ data: await saveFormOrder(db, account(res), form, production) });
   });
   router.post(root, async (req, res) => {
     const { lines, requestId, ...data } = schema.create.parse(req.body);
@@ -182,7 +340,7 @@ export function purchaseRoutes(db: Database) {
   }
   router.get(path + "/receipts", async (req, res) => {
     z.strictObject({}).parse(req.query);
-    const order = await load(db, account(res), res.locals.id);
+    const order = await detail(db, account(res), res.locals.id);
     res.json({
       data: order.lines.flatMap((l) => l.receipts),
       meta: { version: order.version },

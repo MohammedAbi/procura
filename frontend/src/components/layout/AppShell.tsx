@@ -1,14 +1,17 @@
+import { useSession } from "../../app/providers/session";
 import { Layers, CircleHelp } from "lucide-react";
 import { Link, Outlet, matchPath, useLocation } from "react-router";
 import { navigation } from "../../app/config/navigation";
 
 export function AppShell() {
+  const { user, signOut, busy } = useSession();
   const { pathname } = useLocation();
   const current = navigation.find(({ path }) => matchPath(path, pathname));
-  const section = current?.group === "module" ? "module" : "secondary";
+  const showModules =
+    current?.group === "module" || current?.path === "/administration";
   const links = navigation.filter(({ path, group }) => {
     if (path === "/help" && current?.path === "/purchase-orders") return false;
-    return group === "shared" || group === section;
+    return group === "shared" || showModules;
   });
   return (
     <div className="flex min-h-dvh flex-col">
@@ -50,6 +53,20 @@ export function AppShell() {
             );
           })}
         </nav>
+        {current?.path !== "/" && (
+          <div className="flex items-center gap-3 text-support">
+            <span>
+              {user.displayName} · {user.department.name}
+            </span>
+            <button
+              className="h-button px-2 hover:bg-hover"
+              disabled={busy}
+              onClick={signOut}
+            >
+              Sign Out
+            </button>
+          </div>
+        )}
       </header>
       <main className="flex flex-1 flex-col p-4">
         <Outlet />

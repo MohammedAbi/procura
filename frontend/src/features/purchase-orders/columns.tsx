@@ -6,6 +6,7 @@ import {
   type Order,
   type Line,
 } from "./orders";
+import { vatOptions, type VatCode } from "./pricing";
 import type { ColumnDef } from "@tanstack/react-table";
 
 function columns<T extends Order | Line>(
@@ -25,6 +26,8 @@ function columns<T extends Order | Line>(
       )
         return "Cancelled · " + String(getValue());
       const v = getValue();
+      if (key === "vatCode")
+        return v ? vatOptions[v as VatCode] : "Not recorded";
       if (typeof v === "boolean") return v ? "Yes" : "No";
       if (key === "status") return statusName(v as Status);
       if (typeof v === "number")
@@ -40,20 +43,20 @@ function columns<T extends Order | Line>(
 }
 export const orderColumns = columns<Order>([
   ["id", "ID", 76],
-  ["reference", "Our Reference", 134],
+  ["reference", "Order Number", 134],
   ["supplier", "Supplier", 180],
-  ["supplierRef", "Supplier Reference", 165],
+  ["supplierRef", "Supplier Contact Reference", 220],
   ["category", "Product Category", 206],
   ["description", "Short Description", 252],
   ["department", "Department", 150],
   ["creator", "Created By"],
   ["created", "Created Date"],
   ["delivery", "Expected Delivery", 165],
-  ["total", "Total Price"],
+  ["total", "Total excl. VAT", 150],
   ["currency", "Currency", 104],
   ["commented", "Commented"],
   ["rechargeable", "Rechargeable", 144],
-  ["previous", "Previously Ordered", 165],
+  ["beforeApproval", "Already Ordered", 165],
   ["investment", "Investment"],
   ["recurring", "Recurring"],
   ["status", "Status", 150],
@@ -61,15 +64,16 @@ export const orderColumns = columns<Order>([
 export const lineColumns = columns<Line>([
   ["number", "Line Number", 120],
   ["internal", "Internal Number", 150],
-  ["code", "Product Code"],
-  ["description", "Description", 214],
+  ["code", "Supplier Item No.", 155],
+  ["description", "Description", 340],
   ["quantity", "Ordered Quantity", 160],
   ["received", "Received Quantity", 164],
   ["remaining", "Remaining Quantity", 176],
   ["unit", "Unit", 90],
   ["price", "Unit Price"],
   ["currency", "Currency"],
-  ["total", "Total Price"],
+  ["vatCode", "VAT", 158],
+  ["total", "Total excl. VAT", 150],
   ["complete", "Received"],
   ["date", "Received Date", 144],
   ["receiver", "Received By"],

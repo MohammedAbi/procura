@@ -1,7 +1,10 @@
+import { refreshDrafts } from "../rates/service.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import type { Database } from "../../lib/db.js";
 import {
   access,
+  readAccess,
+  pdfMetadata,
   audit,
   conflict,
   include,
@@ -68,16 +71,46 @@ export async function mutate(
         currency: result.currency,
       },
     });
+    await refreshDrafts(tx, [result]);
     return result;
   });
 }
 export async function detail(db: Database, actor: Actor, id: number) {
-  return (
+  const record =
     (await db.purchaseOrder.findFirst({
-      where: { ...access(actor), id },
-      include: { ...include, history: { orderBy: { id: "asc" } } },
-    })) ?? missing()
-  );
+      where: { ...readAccess(actor), id },
+      include: {
+        ...include,
+        pdfs: {
+          orderBy: { revision: "desc" },
+          select: {
+            ...pdfMetadata,
+            emailPreviews: {
+              orderBy: { createdAt: "desc" },
+              select: {
+                recipient: true,
+                subject: true,
+                body: true,
+                createdAt: true,
+                actor: { select: { username: true } },
+              },
+            },
+          },
+        },
+        history: {
+          include: { actor: { select: { username: true } } },
+          orderBy: { id: "asc" },
+        },
+      },
+    })) ?? missing();
+  await refreshDrafts(db, [record]);
+  const readOnly =
+    actor.permissions.includes("orders.read.all") &&
+    !(await db.purchaseOrder.findFirst({
+      where: { id, ...access(actor) },
+      select: { id: true },
+    }));
+  return { ...record, readOnly };
 }
 export async function list(
   db: Database,
@@ -86,10 +119,11 @@ export async function list(
 ) {
   const { page, pageSize, sort, direction } = f;
   const where: Prisma.PurchaseOrderWhereInput = {
-    AND: [access(actor)],
+    AND: [readAccess(actor)],
     status: f.status,
     creatorId: f.mine === "true" ? actor.id : undefined,
     departmentId: f.departmentId,
+    department: f.department ? { name: { contains: f.department } } : undefined,
     orderNumber: { contains: f.orderNumber },
     category: { contains: f.category },
     createdAt: {
@@ -114,20 +148,39 @@ export async function list(
       : sort === "creator"
         ? { creator: { username: direction } }
         : { [sort === "orderNumber" ? "sequence" : sort]: direction };
+  let current = page;
+  if (f.focusId && sort === "orderNumber") {
+    const target = await db.purchaseOrder.findFirst({
+      where: { ...where, id: f.focusId },
+      select: { sequence: true },
+    });
+    if (target) {
+      const before = await db.purchaseOrder.count({
+        where: {
+          ...where,
+          sequence: { [direction === "asc" ? "lt" : "gt"]: target.sequence },
+        },
+      });
+      current = Math.floor(before / pageSize) + 1;
+    }
+  }
   const [total, data] = await db.$transaction([
     db.purchaseOrder.count({ where }),
     db.purchaseOrder.findMany({
       where,
       orderBy: [orderBy, { id: "asc" }],
-      skip: (page - 1) * pageSize,
+      skip: (current - 1) * pageSize,
       take: pageSize,
       include: {
-        supplier: true,
+        supplier: { select: { id: true, name: true, active: true } },
         department: true,
         creator: { select: { username: true } },
+        customerQuotation: { select: { number: true, revision: true } },
         jobs: true,
+        _count: { select: { lines: { where: { comment: { not: "" } } } } },
       },
     }),
   ]);
-  return { data, meta: { page, pageSize, total } };
+  await refreshDrafts(db, data);
+  return { data, meta: { page: current, pageSize, total } };
 }

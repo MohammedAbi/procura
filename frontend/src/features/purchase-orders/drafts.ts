@@ -6,19 +6,25 @@ import { rates, rateDate, totals } from "./pricing";
 export const currentUser = "DEMO01";
 export const defaults = {
   location: "",
+  ourReference: "",
+  supplierLimsNumber: "",
+  quotationReference: "",
+  quotationDate: "",
   address: "",
   shipping: "",
   email: "",
   project: "",
   requested: "",
   message: "",
+  customerId: null,
+  customerQuotationId: null,
   customer: "",
   customerReference: "",
   frequency: "",
   start: "",
   end: "",
   car: "",
-  english: false,
+  english: true,
   direct: false,
   beforeApproval: false,
   modified: "",
@@ -48,7 +54,7 @@ export function blankLine(currency: string): Line {
     comment: "",
   };
 }
-export function newDraft(source?: Order, actor: Actor = currentUser): Order {
+export function newDraft(source?: Order, actor: string = currentUser): Order {
   const base: Order = {
     ...defaults,
     id: 0,
@@ -66,7 +72,6 @@ export function newDraft(source?: Order, actor: Actor = currentUser): Order {
     currency: "NOK",
     commented: false,
     rechargeable: false,
-    previous: false,
     investment: false,
     recurring: false,
     status: "DRAFT",
@@ -116,6 +121,7 @@ export function newDraft(source?: Order, actor: Actor = currentUser): Order {
         unit: l.unit,
         price: l.price,
         discount: l.discount,
+        vatCode: l.vatCode,
       })),
   };
 }

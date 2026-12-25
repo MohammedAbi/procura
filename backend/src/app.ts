@@ -1,3 +1,13 @@
+import { shipmentRoutes } from "./modules/shipments/routes.js";
+import { settingsRoutes } from "./modules/settings/routes.js";
+import { rateRoutes } from "./modules/rates/routes.js";
+import { priceRoutes } from "./modules/prices/routes.js";
+import { productRoutes } from "./modules/products/routes.js";
+import { departmentRoutes } from "./modules/departments/routes.js";
+import { quotationRoutes } from "./modules/quotations/routes.js";
+import { customerRoutes } from "./modules/customers/routes.js";
+import { supplierRoutes } from "./modules/suppliers/routes.js";
+import { numberFor } from "./modules/purchase-orders/model.js";
 import { purchaseRoutes } from "./modules/purchase-orders/routes.js";
 import express from "express";
 import helmet from "helmet";
@@ -85,27 +95,85 @@ export function createApp(config: Config, db: Database) {
     express.json({ limit: "16kb" }),
     authRoutes(db, cookie, secure),
   );
-  api.use(purchaseRoutes(db));
+  api.use("/settings", settingsRoutes(db));
+  api.use("/shipments", shipmentRoutes(db, secure));
+  api.use("/quotations", quotationRoutes(db, secure));
+  api.use("/customers", customerRoutes(db));
+  api.use("/suppliers", supplierRoutes(db));
+  api.use("/exchange-rates", rateRoutes(db));
+  api.use("/price-lists", priceRoutes(db));
+  api.use("/products", productRoutes(db));
+  api.use(departmentRoutes(db));
+  api.use(purchaseRoutes(db, secure));
+  const pagination = z.strictObject({
+    page: z.coerce.number().int().min(1).max(100000).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(25),
+  });
   api.get("/users", requireAccount(db, "users.read"), async (req, res) => {
-    const { page, pageSize } = z
-      .strictObject({
-        page: z.coerce.number().int().min(1).max(100000).default(1),
-        pageSize: z.coerce.number().int().min(1).max(100).default(25),
-      })
-      .parse(req.query);
-    const data = await db.user.findMany({
-      select: {
-        id: true,
-        username: true,
-        displayName: true,
-        departmentId: true,
-        active: true,
-      },
-      orderBy: { username: "asc" },
-      take: pageSize,
-      skip: (page - 1) * pageSize,
-    });
-    res.json({ data, meta: { page, pageSize } });
+    const { page, pageSize } = pagination.parse(req.query);
+    const [total, data] = await db.$transaction([
+      db.user.count(),
+      db.user.findMany({
+        select: {
+          id: true,
+          username: true,
+          displayName: true,
+          departmentId: true,
+          active: true,
+          department: { select: { name: true } },
+          ...(res.locals.user.permissions.includes("roles.read")
+            ? {
+                roles: {
+                  select: {
+                    role: {
+                      select: {
+                        name: true,
+                        permissions: {
+                          select: { permission: { select: { code: true } } },
+                        },
+                      },
+                    },
+                  },
+                },
+              }
+            : {}),
+        },
+        orderBy: { username: "asc" },
+        take: pageSize,
+        skip: (page - 1) * pageSize,
+      }),
+    ]);
+    res.json({ data, meta: { page, pageSize, total } });
+  });
+  const auditQuery = pagination.extend({
+    orderNumber: z
+      .string()
+      .trim()
+      .regex(/^(?:PO)?[0-9]{1,10}$/i)
+      .transform((v) => numberFor(Number(v.replace(/^PO/i, ""))))
+      .optional(),
+  });
+  api.get("/audit-log", requireAccount(db, "audit.read"), async (req, res) => {
+    const { page, pageSize, orderNumber } = auditQuery.parse(req.query);
+    const where = orderNumber ? { order: { orderNumber } } : {};
+    const [total, data] = await db.$transaction([
+      db.auditLog.count({ where }),
+      db.auditLog.findMany({
+        where,
+        select: {
+          id: true,
+          createdAt: true,
+          action: true,
+          status: true,
+          actor: { select: { username: true } },
+          order: { select: { orderNumber: true } },
+        },
+        orderBy: { id: "desc" },
+        take: pageSize,
+        skip: (page - 1) * pageSize,
+      }),
+    ]);
+    res.json({ data, meta: { page, pageSize, total } });
   });
   app.use(() => {
     throw new ApiError(404, "NOT_FOUND", "Resource not found.");

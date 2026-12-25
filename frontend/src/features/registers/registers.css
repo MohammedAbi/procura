@@ -1,0 +1,66 @@
+@reference "../../styles/theme.css";
+.register {
+  @apply text-label text-ink bg-surface border border-strong;
+  .bar {
+    @apply flex flex-wrap items-center gap-2 bg-toolbar px-3 py-2 shrink-0;
+  }
+  header {
+    @apply border-b border-line;
+  }
+  footer {
+    @apply border-t border-line;
+  }
+  h2 {
+    @apply text-body font-semibold mb-2 border-b border-line pb-1;
+  }
+  .entry {
+    @apply grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 items-end;
+  }
+  label {
+    @apply grid min-w-0 gap-1;
+  }
+  input,
+  select,
+  textarea,
+  button {
+    @apply min-w-0 rounded-panel border border-strong bg-input px-2;
+  }
+  input,
+  select,
+  button {
+    @apply h-input;
+  }
+  textarea {
+    @apply py-1;
+  }
+  button {
+    @apply inline-flex items-center justify-center gap-1 whitespace-nowrap;
+  }
+  button:enabled:hover {
+    @apply bg-hover;
+  }
+  button:disabled {
+    @apply bg-disabled text-secondary;
+  }
+  th,
+  td {
+    @apply h-row border-b border-r border-line px-2 text-left whitespace-nowrap;
+  }
+  th {
+    @apply sticky top-0 bg-table-header h-table-header font-semibold;
+  }
+  table button {
+    @apply border-none bg-transparent px-0;
+  }
+  tbody tr:hover {
+    @apply bg-hover;
+  }
+}
+.supplier-dialog {
+  @apply m-auto rounded-panel;
+  width: min(960px, 96vw);
+  max-height: 95dvh;
+}
+.supplier-dialog::backdrop {
+  background: rgb(33 37 41 / 28%);
+}

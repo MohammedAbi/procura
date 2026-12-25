@@ -8,6 +8,8 @@ export const statuses = [
 ] as const;
 export type Status = (typeof statuses)[number][0];
 export interface Line {
+  vatCode?: import("./pricing").VatCode;
+  vatAmount?: number | null;
   cancelled?: boolean;
   discount: number;
   remaining: number;
@@ -27,7 +29,37 @@ export interface Line {
   comment: string;
   package: string;
 }
+export interface OrderPdf {
+  emailPreviews?: {
+    recipient: string;
+    subject: string;
+    body: string;
+    actor: { username: string };
+    createdAt: string;
+  }[];
+  id: string;
+  name: string;
+  language: "en" | "nb";
+  revision: number;
+  size: number;
+  createdAt: string;
+  generatedBy: { username: string };
+}
+export type SupplierReview = {
+  approvalStatus?: string;
+  address: string;
+  postalCode: string;
+  city: string;
+  currency: string;
+};
 export interface Order {
+  supplierReview?: SupplierReview;
+  readOnly?: boolean;
+  vatTotal?: number | null;
+  reverseVat?: number | null;
+  grossTotal?: number | null;
+  pdfs?: OrderPdf[];
+  version?: number;
   history?: Audit[];
   movements?: Movement[];
   correction?: string;
@@ -38,6 +70,9 @@ export interface Order {
   project: string;
   requested: string;
   message: string;
+  customerId: number | null;
+  customerQuotationId: number | null;
+  customerQuotation?: { number: string; revision: number } | null;
   customer: string;
   customerReference: string;
   frequency: string;
@@ -49,13 +84,19 @@ export interface Order {
   beforeApproval: boolean;
   modified: string;
   modifiedBy: string;
-  rate: number;
+  rate: number | null;
   rateDate: string;
-  nok: number;
+  nok: number | null;
   id: number;
   reference: string;
   supplier: string;
   supplierRef: string;
+  ourReference: string;
+  supplierLimsNumber: string;
+  quotationReference: string;
+  quotationDate: string;
+  pendingFiles?: File[];
+  removedFiles?: string[];
   contact: string;
   category: string;
   description: string;
@@ -67,7 +108,6 @@ export interface Order {
   currency: string;
   commented: boolean;
   rechargeable: boolean;
-  previous: boolean;
   investment: boolean;
   recurring: boolean;
   status: Status;
@@ -78,7 +118,14 @@ export interface Order {
   approval: string;
   cancellation: string;
   lines: Line[];
-  files: { name: string; size: string; user: string; date: string }[];
+  files: {
+    id?: string;
+    bytes?: number;
+    name: string;
+    size: string;
+    user: string;
+    date: string;
+  }[];
 }
 export interface OrderService {
   save(order: Order, actor: Actor, submit?: boolean): Order;

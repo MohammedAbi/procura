@@ -1,4 +1,11 @@
-import { checkOrders } from "./orders.integration.js";
+import { checkShipments } from "./shipments.integration.js";
+import { checkQuotations } from "./quotations.integration.js";
+import sharp from "sharp";
+import {
+  checkCustomers,
+  checkOrders,
+  checkRates,
+} from "./orders.integration.js";
 import assert from "node:assert/strict";
 import request from "supertest";
 import { readConfig } from "../src/config/env.js";
@@ -75,6 +82,16 @@ async function check() {
   assert.equal(me.body.data.username, "DEMO01");
   assert(!JSON.stringify(me.body).includes("password"));
   await agent.get("/api/v1/users").expect(403);
+  await agent.get("/api/v1/audit-log").expect(403);
+  await request(app).get("/api/v1/settings/company").expect(401);
+  await agent.get("/api/v1/settings/company").expect(200);
+  await agent
+    .post("/api/v1/settings/documents")
+    .set("Origin", origin)
+    .set("X-CSRF-Token", logged.body.data.csrfToken)
+    .send({})
+    .expect(403);
+
   await agent
     .post("/api/v1/auth/logout")
     .set("Origin", origin)
@@ -99,9 +116,89 @@ async function check() {
     .set("X-CSRF-Token", session.body.data.csrfToken)
     .send({ username: "DEMO10", password })
     .expect(200);
+  const settings = "/api/v1/settings/";
+  const post = (key: string, version: number, value: object) =>
+    admin
+      .post(settings + key)
+      .set("Origin", origin)
+      .set("X-CSRF-Token", result.body.data.csrfToken)
+      .send({ version, value });
+  const profile = (await admin.get(settings + "company").expect(200)).body.data;
+  const templates = (await admin.get(settings + "documents").expect(200)).body
+    .data;
+  await post("company", profile.version, {
+    ...profile.value,
+    name: " ",
+  }).expect(400);
+  await post("company", profile.version, {
+    ...profile.value,
+    locations: [{ label: "Main laboratory", address: "Test" }],
+  }).expect(400);
+  await post("company", profile.version, {
+    ...profile.value,
+    logo: "data:image/png;base64,ZmFrZQ==",
+  }).expect(422);
+  await post("documents", templates.version, {
+    ...templates.value,
+    en: { ...templates.value.en, subject: "Subject\nBcc: test" },
+  }).expect(400);
+  await post("documents", templates.version, {
+    ...templates.value,
+    language: "de",
+  }).expect(400);
+  const logo = await sharp({
+    create: { width: 1280, height: 480, channels: 3, background: "white" },
+  })
+    .jpeg()
+    .toBuffer();
+  const saved = (
+    await post("company", profile.version, {
+      ...profile.value,
+      name: "Temporary company",
+      logo: "data:image/jpeg;base64," + logo.toString("base64"),
+    }).expect(200)
+  ).body.data;
+  try {
+    assert.equal(saved.updatedBy.username, "DEMO10");
+    assert.match(saved.value.logo, /^data:image\/png;base64,/);
+    const image = await sharp(
+      Buffer.from(saved.value.logo.split(",")[1], "base64"),
+    ).metadata();
+    assert.equal(image.width, 640);
+    assert.equal(image.height, 240);
+    await post("company", profile.version, profile.value).expect(409);
+    const docs = (
+      await post("documents", templates.version, {
+        ...templates.value,
+        language: "en",
+        en: { ...templates.value.en, message: "Test message" },
+      }).expect(200)
+    ).body.data;
+    try {
+      assert.equal(
+        (await admin.get(settings + "documents")).body.data.value.en.message,
+        "Test message",
+      );
+      const audit = await db.auditLog.findFirstOrThrow({
+        where: { action: "DOCUMENT_SETTINGS_UPDATED" },
+        orderBy: { id: "desc" },
+      });
+      assert.deepEqual(audit.detail, { version: docs.version });
+    } finally {
+      await post("documents", docs.version, templates.value).expect(200);
+    }
+  } finally {
+    await post("company", saved.version, profile.value).expect(200);
+  }
   await admin.get("/api/v1/users?pageSize=500").expect(400);
   const users = await admin.get("/api/v1/users?pageSize=2").expect(200);
   assert.equal(users.body.data.length, 2);
+  assert.ok(users.body.data[0].roles[0].role.permissions.length);
+  const events = await admin.get("/api/v1/audit-log?pageSize=1").expect(200);
+  assert.ok(events.body.meta.total > 0);
+  assert.equal("detail" in events.body.data[0], false);
+  await admin.get("/api/v1/audit-log?pageSize=101").expect(400);
+
   assert(!JSON.stringify(users.body).includes("password"));
   await admin
     .post("/api/v1/auth/logout")
@@ -115,7 +212,42 @@ async function check() {
 }
 try {
   await check();
-  await checkOrders(app, db, origin, password);
+  // Each suite has its own application and request quota.
+  const shipmentDb = database(config.DATABASE_URL);
+  const shipments = createApp(config, shipmentDb);
+  try {
+    await checkShipments(shipments.app, origin, password);
+  } finally {
+    await shipments.store.shutdown();
+  }
+  const quoteDb = database(config.DATABASE_URL);
+  const quotes = createApp(config, quoteDb);
+  try {
+    await checkQuotations(quotes.app, quoteDb, origin, password);
+  } finally {
+    await quotes.store.shutdown();
+  }
+  const customerDb = database(config.DATABASE_URL);
+  const customers = createApp(config, customerDb);
+  try {
+    await checkCustomers(customers.app, customerDb, origin, password);
+  } finally {
+    await customers.store.shutdown();
+  }
+  const orderDb = database(config.DATABASE_URL);
+  const orders = createApp(config, orderDb);
+  try {
+    const data = await checkOrders(orders.app, orderDb, origin, password);
+    const rateDb = database(config.DATABASE_URL);
+    const rates = createApp(config, rateDb);
+    try {
+      await checkRates(rates.app, rateDb, origin, password, data);
+    } finally {
+      await rates.store.shutdown();
+    }
+  } finally {
+    await orders.store.shutdown();
+  }
 } catch (e) {
   console.error(
     "Integration failure:",

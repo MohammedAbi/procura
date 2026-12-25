@@ -123,8 +123,14 @@ body:has(.order-dialog[open]) {
   td input[type="number"] {
     text-align: right;
   }
-  td:nth-child(6) {
-    width: 30%;
+  td.item-description textarea {
+    margin: 0;
+    resize: vertical;
+    min-height: 32px;
+    field-sizing: content;
+  }
+  td.item-description {
+    width: 38%;
     min-width: 220px;
   }
   @media (max-width: 930px) {

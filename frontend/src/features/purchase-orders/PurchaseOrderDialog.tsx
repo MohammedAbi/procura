@@ -1,21 +1,27 @@
+import { supplierNotes, submissionIssues } from "./supplierReview";
+import type { Lookups } from "./api";
+import { useSession } from "../../app/providers/session";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FormProvider, useForm } from "react-hook-form";
 import { X } from "lucide-react";
 import { date, statusName, type Order } from "./orders";
 import { OrderInformation } from "./OrderInformation";
+import { QuotationFiles, type Changes } from "./QuotationFiles";
 import { EditableLines } from "./EditableLines";
 import "./dialog.css";
 
 export function PurchaseOrderDialog({
   initial,
+  options,
   copy,
   save,
   close,
 }: {
   initial: Order;
+  options: Lookups;
   copy: boolean;
-  save: (order: Order, submit: boolean) => Order;
+  save: (order: Order, submit: boolean) => Promise<Order>;
   close: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -23,9 +29,19 @@ export function PurchaseOrderDialog({
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const methods = useForm<Order>({ defaultValues: initial });
-  const readonly = record.status !== "DRAFT";
+  const { user } = useSession();
+  const readonly =
+    !!record.readOnly ||
+    record.status !== "DRAFT" ||
+    record.creator !== user.username ||
+    !user.permissions.includes("orders.create");
   const review = copy && !record.id;
-  const { isDirty } = methods.formState;
+  const [changes, change] = useState<Changes>({ added: [], removed: [] });
+  const isDirty =
+    methods.formState.isDirty ||
+    changes.added.length > 0 ||
+    changes.removed.length > 0;
+  const { isSubmitting } = methods.formState;
   useEffect(() => {
     if (readonly || (!isDirty && !review)) return;
     function warn(event: BeforeUnloadEvent) {
@@ -45,6 +61,7 @@ export function PurchaseOrderDialog({
     return () => element.close();
   }, []);
   function dismiss() {
+    if (isSubmitting) return;
     if (
       readonly ||
       (!isDirty && !review) ||
@@ -52,15 +69,45 @@ export function PurchaseOrderDialog({
     )
       close();
   }
-  function persist(order: Order, mode: string | null | undefined) {
-    if (readonly) return;
+  async function persist(order: Order, mode: string | null | undefined) {
+    if (readonly || isSubmitting) return;
     try {
-      const result = save(order, mode === "submit");
+      if (mode === "submit") {
+        const supplier = options.suppliers.find(
+          (s) => s.name === order.supplier,
+        );
+        const issues = submissionIssues(order, supplier?.approvalStatus);
+        if (issues.length) {
+          setError("Before submission, check " + issues.join(" · ") + ".");
+          return;
+        }
+        const notes = supplierNotes(order, supplier);
+        if (
+          !window.confirm(
+            [
+              ...notes,
+              "Confirm " +
+                order.currency +
+                " and submit this supplier-facing order for approval?",
+            ].join("\n\n"),
+          )
+        )
+          return;
+      }
+      const result = await save(
+        {
+          ...order,
+          pendingFiles: changes.added,
+          removedFiles: changes.removed,
+        },
+        mode === "submit",
+      );
       if (mode === "exit" || mode === "submit") {
         close();
         return;
       }
       methods.reset(result);
+      change({ added: [], removed: [] });
       setRecord(result);
       setError("");
       setSaved(true);
@@ -68,7 +115,7 @@ export function PurchaseOrderDialog({
       setError(
         e instanceof Error && !(e instanceof DOMException)
           ? e.message
-          : "Could not save the demo draft. Check browser storage.",
+          : "Unable to save the draft.",
       );
     }
   }
@@ -112,7 +159,13 @@ export function PurchaseOrderDialog({
             </button>
           </header>
           <div className="dialog-body">
-            <fieldset disabled={readonly} className="contents">
+            <fieldset disabled={readonly || isSubmitting} className="contents">
+              {readonly &&
+                supplierNotes(record, record.supplierReview).map((note) => (
+                  <p className="text-support" key={note}>
+                    {note}
+                  </p>
+                ))}
               {review && (
                 <label className="flag">
                   <input type="checkbox" required />I have reviewed the delivery
@@ -124,7 +177,21 @@ export function PurchaseOrderDialog({
                   Returned for correction · {record.correction}
                 </p>
               )}
-              <OrderInformation />
+              <OrderInformation
+                options={options}
+                hasQuoteFiles={
+                  changes.added.length > 0 ||
+                  record.files.some(
+                    (file) => !file.id || !changes.removed.includes(file.id),
+                  )
+                }
+              >
+                <QuotationFiles
+                  order={record}
+                  changes={changes}
+                  change={readonly ? undefined : change}
+                />
+              </OrderInformation>
               <EditableLines readonly={readonly} />
             </fieldset>
           </div>
@@ -141,8 +208,15 @@ export function PurchaseOrderDialog({
                   })
                 : date(record.created)}
             </div>
-            {error ? (
-              <strong role="alert">{error}</strong>
+            {isSubmitting ? (
+              <span role="status">Saving…</span>
+            ) : error ? (
+              <strong
+                className="max-h-20 overflow-auto max-w-[42%]"
+                role="alert"
+              >
+                {error}
+              </strong>
             ) : (
               <span role="status">
                 {readonly
@@ -151,16 +225,28 @@ export function PurchaseOrderDialog({
                     ? "Unsaved changes"
                     : saved
                       ? "Draft saved"
-                      : "Demo · browser storage"}
+                      : "Purchase order"}
               </span>
             )}
-            <button type="submit" disabled={readonly}>
+            <button type="submit" disabled={readonly || isSubmitting}>
               Save
             </button>
-            <button type="submit" value="submit" disabled={readonly}>
+            <button
+              type="submit"
+              value="submit"
+              disabled={
+                readonly ||
+                isSubmitting ||
+                !user.permissions.includes("orders.submit.own")
+              }
+            >
               Submit for Approval
             </button>
-            <button type="submit" value="exit" disabled={readonly}>
+            <button
+              type="submit"
+              value="exit"
+              disabled={readonly || isSubmitting}
+            >
               Save and Close
             </button>
             <button type="button" onClick={dismiss}>

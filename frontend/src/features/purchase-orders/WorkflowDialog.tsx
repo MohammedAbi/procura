@@ -1,13 +1,14 @@
+import { supplierNotes, submissionIssues } from "./supplierReview";
+import { QuotationFiles } from "./QuotationFiles";
+import type { User } from "../../services/http";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   activeReceipts,
   eligible,
   itemActions,
-  roles,
   today,
   type Action,
-  type Actor,
   type Request,
 } from "./workflow";
 import { date, money, type Order } from "./orders";
@@ -22,10 +23,10 @@ export default function WorkflowDialog({
   close,
 }: {
   order: Order;
-  actor: Actor;
+  actor: User;
   action: Action;
   initialItems: string[];
-  apply: (request: Request) => void;
+  apply: (request: Request) => Promise<void>;
   close: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -87,9 +88,16 @@ export default function WorkflowDialog({
     d.showModal();
     return () => d.close();
   }, []);
-  function confirm(data: FormData) {
+  const issues =
+    action === "Submit for Approval"
+      ? submissionIssues(order, order.supplierReview?.approvalStatus)
+      : [];
+  const [busy, setBusy] = useState(false);
+  async function confirm(data: FormData) {
+    if (busy) return;
+    setBusy(true);
     try {
-      apply({
+      await apply({
         action,
         reason: String(data.get("reason") ?? ""),
         date: String(data.get("date") ?? ""),
@@ -107,6 +115,7 @@ export default function WorkflowDialog({
             : undefined,
       });
     } catch (e) {
+      setBusy(false);
       setError(e instanceof Error ? e.message : "Unable to update this order.");
     }
   }
@@ -116,7 +125,7 @@ export default function WorkflowDialog({
       ref={ref}
       onCancel={(e) => {
         e.preventDefault();
-        close();
+        if (!busy) close();
       }}
       aria-labelledby="workflow-title"
     >
@@ -133,11 +142,46 @@ export default function WorkflowDialog({
         <div className="dialog-body space-y-3">
           <p>
             {order.supplier || "No supplier"} · {money.format(order.total)}{" "}
-            {order.currency} · Owner {order.creator}
+            {order.currency} excl. VAT · VAT{" "}
+            {order.vatTotal == null
+              ? "Not recorded"
+              : money.format(order.vatTotal)}{" "}
+            {order.grossTotal != null && (
+              <>
+                · Total incl. VAT {money.format(order.grossTotal)}{" "}
+                {order.currency}
+              </>
+            )}{" "}
+            {!!order.reverseVat && (
+              <>· Reverse charge (buyer) {money.format(order.reverseVat)}</>
+            )}{" "}
+            · Owner {order.creator}
           </p>
+          {!!issues.length && (
+            <p role="alert">Open the draft and check {issues.join(" · ")}.</p>
+          )}
+          {!issues.length &&
+            (action === "Submit for Approval" || action === "Approve") && (
+              <div>
+                {supplierNotes(order, order.supplierReview).map((note) => (
+                  <p key={note}>{note}</p>
+                ))}
+                <label className="flag">
+                  <input type="checkbox" required />I confirm {order.currency}{" "}
+                  and have reviewed the supplier-facing text.
+                </label>
+              </div>
+            )}
           <p>
-            {receive ? "Received by" : "Acting as"} {actor} · {roles[actor]}
+            {receive ? "Received by" : "Acting as"} {actor.username} ·{" "}
+            {actor.department.name}
           </p>
+          {(action === "Approve" || action === "Return for Correction") && (
+            <section>
+              <strong>Supplier Quotation {order.quotationReference}</strong>
+              <QuotationFiles order={order} />
+            </section>
+          )}
           {receive && (
             <label>
               Receipt date
@@ -243,10 +287,15 @@ export default function WorkflowDialog({
           )}
         </div>
         <footer className="justify-end">
-          <button type="submit" disabled={!!itemAction && !items.length}>
+          <button
+            type="submit"
+            disabled={
+              busy || !!issues.length || (!!itemAction && !items.length)
+            }
+          >
             Confirm {action}
           </button>
-          <button type="button" onClick={close}>
+          <button type="button" disabled={busy} onClick={close}>
             Close
           </button>
         </footer>

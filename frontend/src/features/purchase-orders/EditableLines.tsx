@@ -1,22 +1,40 @@
 import { useState } from "react";
 import { useFieldArray, useFormContext, useWatch } from "react-hook-form";
 import { blankLine } from "./drafts";
-import { products } from "./mockOrders";
 import { date, money, type Order } from "./orders";
-import { rates, rateDate, totals } from "./pricing";
+import { useRates, formatRate } from "../registers/exchangeRates";
+import { useSettings } from "../../app/config/company";
+import { totals, vatOptions } from "./pricing";
 
 export function EditableLines({ readonly }: { readonly: boolean }) {
-  const { control, register, getValues } = useFormContext<Order>();
+  const { control, register, getValues, formState } = useFormContext<Order>();
   const { fields, append, remove } = useFieldArray({ control, name: "lines" });
   const [lines, currency] = useWatch({ control, name: ["lines", "currency"] });
   const [selected, select] = useState<string[]>([]);
-  const [picker, pick] = useState("");
-  const [query, search] = useState("");
+  const vat = useSettings("vat");
+  const [discount, showDiscount] = useState(false);
+  const hasDiscount = lines.some((l) => l.discount > 0);
+  const visible = discount || hasDiscount;
+  const packages = lines.some((l) => l.package);
+  const last = Math.max(
+    0,
+    ...(formState.defaultValues?.lines ?? []).map((l) => l?.number ?? 0),
+  );
+  const firstNew = fields.findIndex((l) => !l.number);
   const indexes = fields.flatMap((f, i) =>
     selected.includes(f.id) ? [i] : [],
   );
-  const rate = readonly ? getValues("rate") : (rates[currency] ?? 1);
-  const sums = totals(lines, rate);
+  const saved = formState.defaultValues;
+  const live =
+    getValues("status") === "DRAFT" &&
+    (!saved?.id || saved.currency !== currency || saved.rate == null);
+  const query = useRates("", live);
+  const rate = live
+    ? Number(query.data?.rates.find((r) => r.currency === currency)?.rate) ||
+      null
+    : (saved?.rate ?? null);
+  const period = live ? query.data?.month + "-01" : (saved?.rateDate ?? "");
+  const sums = totals(lines, rate ?? 0);
   function erase(all: boolean) {
     if (all && !window.confirm("Delete all order lines?")) return;
     remove(all ? undefined : indexes);
@@ -39,79 +57,57 @@ export function EditableLines({ readonly }: { readonly: boolean }) {
         >
           Delete All
         </button>
-        <button type="button" onClick={() => append(blankLine(currency))}>
+        <button
+          type="button"
+          disabled={!vat.data}
+          onClick={() =>
+            append({
+              ...blankLine(currency),
+              vatCode: vat.data?.value.defaultCode,
+            })
+          }
+        >
           Add Line
         </button>
-        {["Search Price List", "View Product List"].map((label) => (
-          <button
-            type="button"
-            key={label}
-            aria-expanded={picker === label}
-            onClick={() => {
-              pick(picker === label ? "" : label);
-              search("");
-            }}
-          >
-            {label}
-          </button>
-        ))}
         <button
           type="button"
           disabled={!indexes.length}
           onClick={() => {
             append(
-              indexes.map((i) => ({ ...getValues("lines")[i]!, internal: "" })),
+              indexes.map((i) => ({
+                ...getValues("lines")[i]!,
+                internal: "",
+                number: 0,
+              })),
             );
             select([]);
           }}
         >
           Duplicate Line
         </button>
+        {!readonly && (
+          <label>
+            <input
+              type="checkbox"
+              checked={visible}
+              disabled={hasDiscount}
+              onChange={(e) => showDiscount(e.target.checked)}
+            />{" "}
+            Show Discount
+          </label>
+        )}
         <strong className="ml-auto">
-          Total {money.format(sums.total)} {currency}
+          {sums.grossTotal === null ? "Total excl. VAT" : "Total incl. VAT"}{" "}
+          {money.format(sums.grossTotal ?? sums.total)} {currency}
         </strong>
       </div>
-      {picker && (
-        <div className="p-2">
-          <label>
-            {picker}
-            <input
-              type="search"
-              placeholder="Product code, description or category"
-              value={query}
-              onChange={(e) => search(e.target.value)}
-            />
-          </label>
-          <div className="max-h-36 overflow-auto">
-            {products
-              .filter((p) =>
-                [p.code, p.category, p.description]
-                  .join(" ")
-                  .toLowerCase()
-                  .includes(query.toLowerCase()),
-              )
-              .map((p) => (
-                <button
-                  type="button"
-                  className="block w-full text-left"
-                  key={p.code}
-                  onClick={() => {
-                    append({
-                      ...blankLine(currency),
-                      description: p.description,
-                      unit: p.unit,
-                      code: p.code,
-                      price: p.price,
-                    });
-                    pick("");
-                  }}
-                >
-                  {p.code} · {p.description} · {p.unit} ·{" "}
-                  {money.format(p.price)} {currency}
-                </button>
-              ))}
-          </div>
-        </div>
+      {vat.error && <p role="alert">{vat.error.message}</p>}
+      {!readonly && fields.length > 0 && (
+        <p className="px-2 text-support">
+          Changing supplier or currency keeps entered prices and discounts.
+          Review prices and VAT, especially for foreign suppliers. Reverse
+          charge is accounted for by the buyer.
+        </p>
       )}
       <div className="line-scroll">
         <table aria-label="Purchase order lines">
@@ -119,16 +115,16 @@ export function EditableLines({ readonly }: { readonly: boolean }) {
             <tr>
               {[
                 "Select",
-                "Internal ID",
-                "Product Code",
+                "Line",
+                "Supplier Item No.",
+                "Description",
                 "Quantity",
                 "Unit",
-                "Product Description",
-                "Purchase Price",
-                "Currency",
-                "Discount %",
-                "Line Total",
-                "Package Number",
+                "Unit Price",
+                ...(visible ? ["Discount %"] : []),
+                "VAT",
+                "Total excl. VAT",
+                ...(packages ? ["Package Number"] : []),
               ].map((h) => (
                 <th key={h}>{h}</th>
               ))}
@@ -153,11 +149,24 @@ export function EditableLines({ readonly }: { readonly: boolean }) {
                       }
                     />
                   </td>
-                  <td>{f.cancelled ? "Cancelled" : f.internal || "New"}</td>
+                  <td>
+                    {f.cancelled
+                      ? "Cancelled"
+                      : f.number || last + i - firstNew + 1}
+                  </td>
                   <td>
                     <input
-                      aria-label={label("Product Code")}
+                      aria-label={label("Supplier Item No.")}
+                      maxLength={80}
                       {...register(`lines.${i}.code`)}
+                    />
+                  </td>
+                  <td className="item-description">
+                    <textarea
+                      rows={1}
+                      maxLength={1000}
+                      aria-label={label("Description")}
+                      {...register(`lines.${i}.description`)}
                     />
                   </td>
                   <td>
@@ -176,49 +185,64 @@ export function EditableLines({ readonly }: { readonly: boolean }) {
                   <td>
                     <input
                       aria-label={label("Unit")}
+                      maxLength={40}
                       {...register(`lines.${i}.unit`)}
                     />
                   </td>
                   <td>
                     <input
-                      aria-label={label("Product Description")}
-                      {...register(`lines.${i}.description`)}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      aria-label={label("Purchase Price")}
+                      aria-label={label("Unit Price")}
                       required
                       type="number"
                       min="0"
-                      max="99999999"
+                      max="9999999999.99"
                       step="0.01"
                       {...register(`lines.${i}.price`, { valueAsNumber: true })}
                     />
                   </td>
-                  <td>{currency}</td>
+                  {visible && (
+                    <td>
+                      <input
+                        aria-label={label("Discount")}
+                        required
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="0.01"
+                        {...register(`lines.${i}.discount`, {
+                          valueAsNumber: true,
+                        })}
+                      />
+                    </td>
+                  )}
                   <td>
-                    <input
-                      aria-label={label("Discount")}
-                      required
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="0.01"
-                      {...register(`lines.${i}.discount`, {
-                        valueAsNumber: true,
-                      })}
-                    />
+                    <select
+                      className="min-w-[176px]!"
+                      defaultValue={f.vatCode ?? ""}
+                      aria-label={label("VAT")}
+                      {...register(`lines.${i}.vatCode`)}
+                    >
+                      <option value="" disabled>
+                        {readonly ? "Not recorded" : "Select VAT"}
+                      </option>
+                      {Object.entries(vatOptions).map(([key, label]) => (
+                        <option key={key} value={key}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
                   </td>
                   <td className="text-right">
                     {money.format(sums.values[i] ?? 0)}
                   </td>
-                  <td>
-                    <input
-                      aria-label={label("Package Number")}
-                      {...register(`lines.${i}.package`)}
-                    />
-                  </td>
+                  {packages && (
+                    <td>
+                      <input
+                        aria-label={label("Package Number")}
+                        {...register(`lines.${i}.package`)}
+                      />
+                    </td>
+                  )}
                 </tr>
               );
             })}
@@ -229,11 +253,36 @@ export function EditableLines({ readonly }: { readonly: boolean }) {
       <div className="line-tools justify-end">
         <span>Subtotal {money.format(sums.subtotal)}</span>
         <span>Discount {money.format(sums.discount)}</span>
+        <span>Total excl. VAT {money.format(sums.total)}</span>
         <span>
-          Demo rate {rate.toLocaleString("nb-NO")} ·{" "}
-          {date(getValues("rateDate") || rateDate)}
+          VAT{" "}
+          {sums.vatTotal === null
+            ? "Not recorded"
+            : money.format(sums.vatTotal)}
         </span>
-        <strong>{money.format(sums.nok)} NOK</strong>
+        {!!sums.reverseVat && (
+          <span>Reverse charge (buyer) {money.format(sums.reverseVat)}</span>
+        )}
+        {rate ? (
+          <>
+            <span>
+              Rate {formatRate(rate)} · {date(period)}
+            </span>
+            <strong>{money.format(sums.nok)} NOK excl. VAT</strong>
+          </>
+        ) : (
+          <span role="status">
+            {live && query.isPending
+              ? "Loading rate…"
+              : live && query.error
+                ? "Could not load exchange rates."
+                : live
+                  ? "Missing " +
+                    currency +
+                    " rate · Save as draft until a rate is entered."
+                  : "No recorded rate"}
+          </span>
+        )}
       </div>
     </section>
   );

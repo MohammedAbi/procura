@@ -1,14 +1,20 @@
 import { useNavigationType } from "react-router";
 import { useEffect, useRef } from "react";
 import { Search, RotateCcw, RefreshCw } from "lucide-react";
-import { fields, type Order } from "./orders";
+import { fields } from "./orders";
 export function Filters({
+  readAll,
+  direct,
+  setDirect,
   orders,
   params,
   apply,
   refresh,
 }: {
-  orders: Order[];
+  readAll: boolean;
+  direct: boolean;
+  setDirect: (value: boolean) => void;
+  orders: { name: string }[];
   params: URLSearchParams;
   apply: (data: FormData) => void;
   refresh: () => void;
@@ -28,7 +34,22 @@ export function Filters({
       ref={formRef}
       className="filters"
       onChange={(e) => {
+        if (
+          e.target instanceof HTMLInputElement &&
+          e.target.id === "direct-print"
+        )
+          return;
         const form = e.currentTarget;
+        if (
+          e.target instanceof HTMLInputElement &&
+          e.target.checked &&
+          ["mine", "allDrafts"].includes(e.target.name)
+        ) {
+          const other = form.elements.namedItem(
+            e.target.name === "mine" ? "allDrafts" : "mine",
+          );
+          if (other instanceof HTMLInputElement) other.checked = false;
+        }
         clearTimeout(timer.current);
         timer.current = window.setTimeout(() => form.requestSubmit(), 250);
       }}
@@ -50,7 +71,7 @@ export function Filters({
         </label>
       ))}
       <datalist id="suppliers">
-        {[...new Set(orders.map((o) => o.supplier))].sort().map((s) => (
+        {[...new Set(orders.map((o) => o.name))].sort().map((s) => (
           <option key={s}>{s}</option>
         ))}
       </datalist>
@@ -63,6 +84,21 @@ export function Filters({
           />{" "}
           My Orders
         </label>
+        {readAll && (
+          <label
+            hidden={params.get("status") !== "DRAFT"}
+            style={
+              params.get("status") === "DRAFT" ? undefined : { display: "none" }
+            }
+          >
+            <input
+              type="checkbox"
+              name="allDrafts"
+              defaultChecked={params.has("allDrafts")}
+            />{" "}
+            Include other drafts
+          </label>
+        )}
         <button>
           <Search />
           Search
@@ -75,6 +111,7 @@ export function Filters({
             for (const input of form.querySelectorAll<HTMLInputElement>(
               "input:not(:disabled)",
             )) {
+              if (input.id === "direct-print") continue;
               if (input.type === "checkbox") input.checked = false;
               else input.value = "";
             }
@@ -88,8 +125,14 @@ export function Filters({
           <RefreshCw />
           Refresh
         </button>
-        <label title="Printing is unavailable in demo mode">
-          <input type="checkbox" disabled /> Direct Print
+        <label title="Open the print dialog when using the Print toolbar button">
+          <input
+            type="checkbox"
+            id="direct-print"
+            checked={direct}
+            onChange={(e) => setDirect(e.target.checked)}
+          />{" "}
+          Direct Print
         </label>
       </div>
     </form>

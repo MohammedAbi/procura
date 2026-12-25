@@ -1,3 +1,4 @@
+import type { User } from "../../services/http";
 import { totals } from "./pricing";
 import Decimal from "decimal.js";
 import type { Line, Order, Status } from "./orders";
@@ -52,7 +53,7 @@ export type Movement = {
   reverses?: string;
 };
 export type Audit = {
-  action: Action | "Create Draft" | "Save Draft";
+  action: string;
   actor: string;
   stamp: string;
   status: Status;
@@ -66,18 +67,39 @@ export function today() {
 export function outstanding(line: Line) {
   return !line.cancelled && line.remaining > 0;
 }
+function has(actor: Actor | User, permission: string) {
+  if (typeof actor !== "string") return actor.permissions.includes(permission);
+  const role = roles[actor];
+  switch (permission) {
+    case "orders.manage":
+    case "receipts.reverse":
+      return role === "Purchasing Manager";
+    case "orders.approve.department":
+      return role === "Approver";
+    case "receipts.create":
+      return role === "Logistics";
+    default:
+      return false;
+  }
+}
 export function eligible(
   order: Order,
-  actor: Actor,
+  actor: Actor | User,
   line: Line,
   action: ItemAction,
 ) {
-  if (line.cancelled || !Object.hasOwn(roles, actor)) return false;
-  const manager = roles[actor] === "Purchasing Manager";
-  const receiver = actor === order.creator || roles[actor] === "Logistics";
+  if (
+    line.cancelled ||
+    (typeof actor === "string" && !Object.hasOwn(roles, actor))
+  )
+    return false;
+  const manager = has(actor, "orders.manage");
+  const receiver =
+    (typeof actor === "string" ? actor : actor.username) === order.creator ||
+    has(actor, "receipts.create");
   if (action === "Reverse Receipt")
     return (
-      manager &&
+      has(actor, "receipts.reverse") &&
       line.received > 0 &&
       (order.status === "RECEIVED" || order.status === "APPROVED")
     );
@@ -97,15 +119,23 @@ export function eligible(
       );
   }
 }
-export function permitted(order: Order, actor: Actor, action: Action) {
-  if (!Object.hasOwn(roles, actor)) return false;
-  const owner = actor === order.creator,
-    manager = roles[actor] === "Purchasing Manager",
-    approver = roles[actor] === "Approver";
+export function permitted(order: Order, actor: Actor | User, action: Action) {
+  if (typeof actor === "string" && !Object.hasOwn(roles, actor)) return false;
+  const owner =
+      (typeof actor === "string" ? actor : actor.username) === order.creator,
+    manager = has(actor, "orders.manage"),
+    approver =
+      has(actor, "orders.approve.department") &&
+      (typeof actor === "string" || order.department === actor.department.name);
   const received = order.lines.some((l) => l.received > 0);
   switch (action) {
     case "Submit for Approval":
-      return owner && order.status === "DRAFT";
+      return (
+        owner &&
+        (typeof actor === "string" ||
+          actor.permissions.includes("orders.submit.own")) &&
+        order.status === "DRAFT"
+      );
     case "Approve":
     case "Return for Correction":
       return approver && !owner && order.status === "PENDING_APPROVAL";
@@ -180,13 +210,15 @@ export function transition(
     case "Submit for Approval": {
       if (!validSupplier(order.supplier))
         throw new Error("Select a registered supplier.");
-      if (
-        !order.department.trim() ||
-        !order.category.trim() ||
-        !order.description.trim()
-      )
+      if (!order.department.trim())
+        throw new Error("Select an active department.");
+      if (!order.category.trim())
         throw new Error(
-          "Enter a department, product category and order description.",
+          "Select a Product Category under Internal Information.",
+        );
+      if (!order.description.trim())
+        throw new Error(
+          "Enter an Order Description under Internal Information before submitting for approval.",
         );
       if (order.investment && !order.car.trim())
         throw new Error("Enter a CAR reference for this investment.");
@@ -266,9 +298,9 @@ export function transition(
         const active = next.lines.filter((l) => !l.cancelled);
         if (!active.length)
           throw new Error("Keep at least one active line or use Cancel Order.");
-        const amounts = totals(next.lines, order.rate);
+        const amounts = totals(next.lines, order.rate ?? 0);
         next.total = amounts.total;
-        next.nok = amounts.nok;
+        next.nok = order.rate === null ? null : amounts.nok;
         if (active.every((l) => l.complete)) next.status = "RECEIVED";
       } else next.commented = true;
       break;

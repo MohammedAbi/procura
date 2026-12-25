@@ -1,4 +1,3 @@
-import { roles, type Actor } from "./workflow";
 import {
   X,
   Plus,
@@ -24,12 +23,7 @@ const menus = {
     "Reactivate",
     ...receiving,
   ],
-  Print: [
-    "Print Purchase Order",
-    "Preview PDF",
-    "Print Shipping Label",
-    "Print Packing List",
-  ],
+  Print: ["Print Purchase Order", "Preview PDF"],
   Options: [
     "Show Details",
     "Hide Details",
@@ -51,15 +45,11 @@ const tools = {
   "Show Details": PanelRightOpen,
   "Hide Details": PanelRightClose,
   Print: Printer,
-  "Send Email": Mail,
+  "Preview Email": Mail,
 };
 export function Toolbar({
   actions,
-  actor,
-  switchUser,
 }: {
-  actor: Actor;
-  switchUser: (actor: Actor) => void;
   actions: Record<string, (() => void) | undefined>;
 }) {
   return (
@@ -107,21 +97,6 @@ export function Toolbar({
             </div>
           </details>
         ))}
-        <span className="ml-auto px-2 text-support text-secondary">
-          Demo user{" "}
-          <select
-            aria-label="Demo user"
-            className="h-button"
-            value={actor}
-            onChange={(e) => switchUser(e.target.value as Actor)}
-          >
-            {Object.entries(roles).map(([id, role]) => (
-              <option key={id} value={id}>
-                {id} · {role}
-              </option>
-            ))}
-          </select>
-        </span>
       </div>
       <div className="tools min-h-toolbar">
         {Object.entries(tools).map(([label, Icon]) => (

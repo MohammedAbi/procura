@@ -1,3 +1,4 @@
+import { rateFor } from "../rates/service.js";
 import {
   amounts,
   allow,
@@ -22,17 +23,45 @@ export async function transition(
   const manager = a.permissions.includes("orders.manage");
   const active = o.lines.filter((l) => !l.cancelled);
   const where = { id: o.id };
+  async function requirePurchasingAccess() {
+    const { customerId, rechargeable } = readDetails(o.details);
+    if (rechargeable) {
+      check(
+        customerId,
+        "Select an active customer under Customer Recharge before submitting for approval.",
+      );
+      check(
+        await tx.customer.findFirst({
+          where: { id: customerId, active: true },
+          select: { id: true },
+        }),
+        "Select an active customer.",
+      );
+    }
+    check(o.department?.active, "Select an active department.");
+    if (o.costCentreId || readDetails(o.details).centre)
+      check(
+        o.costCentre?.active && o.costCentre.departmentId === o.departmentId,
+        "Select an active cost centre in this department.",
+      );
+    check(
+      o.supplier?.active && o.supplier.approvalStatus === "APPROVED",
+      "Purchasing requires an active, approved supplier.",
+    );
+  }
   switch (action) {
     case "submit": {
       allow(owner && a.permissions.includes("orders.submit.own"));
       check(o.status === "DRAFT", "Only drafts may be submitted.");
+      await requirePurchasingAccess();
       const details = readDetails(o.details);
       check(
-        o.supplier?.active &&
-          o.department?.active &&
-          o.category.trim() &&
-          o.description.trim(),
-        "Supply an active supplier, department, category and description.",
+        o.category.trim(),
+        "Select a Product Category under Internal Information.",
+      );
+      check(
+        o.description.trim(),
+        "Enter an Order Description under Internal Information before submitting for approval.",
       );
       check(
         !details.investment || details.car?.trim(),
@@ -55,9 +84,25 @@ export async function transition(
           ),
         "Supply at least one valid line and complete all active items.",
       );
+      check(
+        active.every((l) => l.vatCode && l.vatAmount !== null),
+        "Select VAT for every active order line.",
+      );
+      const snapshot = await rateFor(tx, o.currency, o);
+      check(
+        snapshot.rate,
+        "Missing " +
+          o.currency +
+          " exchange rate for the current month. Save the draft and contact Purchasing.",
+      );
       await tx.purchaseOrder.update({
         where,
-        data: { status: "PENDING_APPROVAL", correction: null },
+        data: {
+          ...snapshot,
+          ...amounts(active, snapshot.rate),
+          status: "PENDING_APPROVAL",
+          correction: null,
+        },
       });
       break;
     }
@@ -72,6 +117,7 @@ export async function transition(
         o.status === "PENDING_APPROVAL",
         "Review requires a pending order.",
       );
+      if (action === "approve") await requirePurchasingAccess();
       if (action === "return") check(reason, "Enter a correction reason.");
       await tx.purchaseOrder.update({
         where,
@@ -138,7 +184,7 @@ export async function items(
     const updated = await tx.purchaseOrderLine.update({
       where: { id },
       data: cancel
-        ? { cancelled: true, total: 0 }
+        ? { cancelled: true, total: 0, vatAmount: l.vatCode ? 0 : null }
         : { comment: [l.comment, message].filter(Boolean).join("\n") },
     });
     Object.assign(l, updated);

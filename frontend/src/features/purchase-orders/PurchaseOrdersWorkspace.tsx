@@ -1,31 +1,33 @@
+import { EmailPreview } from "./EmailPreview";
+import { confirmDisclosure } from "./supplierReview";
+import { PdfPreview } from "./PdfPreview";
+import { useSettings } from "../../app/config/company";
 import { History } from "./History";
 
 import {
   eligible,
   itemActions,
   permitted,
-  type Actor,
+  type Request,
   type Action,
 } from "./workflow";
 import { PurchaseOrderDialog } from "./PurchaseOrderDialog";
 import { newDraft } from "./drafts";
-import { orderColumns } from "./columns";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useSession } from "../../app/providers/session";
 import { useOrdersTable, usePreference } from "./useOrdersTable";
 import {
   lazy,
   Suspense,
   useEffect,
-  useLayoutEffect,
-  useRef,
   useSyncExternalStore,
-  useMemo,
   useState,
   type ReactNode,
 } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { Group, Panel, Separator, type Layout } from "react-resizable-panels";
-import { statuses, receiving, matches, type Order } from "./orders";
-import { mockOrders as service } from "./mockOrders";
+import { statuses, receiving, type Order, type OrderPdf } from "./orders";
+import * as service from "./api";
 import { Filters } from "./Filters";
 import { DataTable, Pagination, Lines } from "./tables";
 import { Summary, Attachments } from "./Details";
@@ -85,57 +87,92 @@ export function PurchaseOrdersWorkspace() {
   const navigate = useNavigate();
   const status =
     statuses.find(([s]) => s === params.get("status"))?.[0] ?? "DRAFT";
-  const [orders, setOrders] = useState<Order[]>([]);
+  const { user: actor } = useSession();
+  const client = useQueryClient();
+  const readAll = actor.permissions.includes("orders.read.all");
+  const personalDrafts =
+    readAll && status === "DRAFT" && !params.has("allDrafts");
+  const { table, listing, focus } = useOrdersTable(
+    params,
+    status,
+    actor.id,
+    personalDrafts,
+  );
+  const options = useQuery({
+    queryKey: ["orders", actor.id, "lookups"],
+    queryFn: ({ signal }) => service.lookups(signal),
+  });
+  const documents = useSettings("documents");
+  const canCreate =
+    !!documents.data &&
+    !!options.data &&
+    actor.permissions.includes("orders.create");
   const [selection, select] = useState("");
   const [details, show] = usePreference("details", true);
   const [version, reset] = useState(0);
   const [info, setInfo] = useState("");
-  const [dialog, setDialog] = useState<{ initial: Order; copy: boolean }>();
-  const [storageError, setStorageError] = useState(false);
-  const [actor, setActor] = useState<Actor>("DEMO01");
+  const [dialog, setDialog] = useState<{
+    initial: Order;
+    source?: Order;
+    requestId: string;
+  }>();
   const [task, setTask] = useState<{ order: Order; action: Action }>();
   const [lineSelection, setLineSelection] = useState<{
     scope: string;
     rows: Record<string, boolean>;
   }>();
+  const [preview, showPdf] = useState<{
+    orderId: number;
+    file: OrderPdf;
+    direct: boolean;
+  }>();
+  const [direct, setDirect] = useState<boolean>();
+  const generation = useMutation({
+    mutationFn: ({ target }: { target: Order; print: boolean }) =>
+      service.generatePdf(target),
+    onSuccess: (file, { target, print }) => {
+      showPdf({ orderId: target.id, file, direct: print });
+      void client.invalidateQueries({
+        queryKey: ["orders", actor.id, "detail", target.id],
+      });
+    },
+  });
   const [notice, setNotice] = useState("");
-  const pendingSelection = useRef<Order | undefined>(undefined);
+  function refresh() {
+    void client.invalidateQueries({ queryKey: ["orders"] });
+  }
   function update(saved: Order) {
-    refresh(saved);
     setLineSelection(undefined);
+    select(saved.reference);
     const next = new URLSearchParams(params);
     next.set("status", saved.status);
     change(next);
+    focus(saved.id);
+    refresh();
     setNotice(
       saved.reference +
         " · " +
-        (saved.status === "DRAFT" && saved.creator !== actor
-          ? "Draft for " + saved.creator + " in My New"
+        (saved.status === "DRAFT" && saved.creator !== actor.username
+          ? "Draft for " + saved.creator
           : statuses.find(([key]) => key === saved.status)?.[1]),
     );
   }
-  function save(order: Order, submit = false) {
-    const saved = service.save(order, actor, submit);
-    if (submit) {
-      update(saved);
-      return saved;
-    }
-    refresh(saved);
-    return saved;
-  }
-  function refresh(saved?: Order) {
-    void service
-      .list()
-      .then((data) => {
-        pendingSelection.current = saved;
-        setOrders(data);
-        setStorageError(false);
-      })
-      .catch(() => setStorageError(true));
-  }
-  useEffect(() => {
-    refresh();
-  }, []);
+  const action = useMutation({
+    mutationFn: ({ order, request }: { order: Order; request: Request }) =>
+      service.act(order, request),
+    onSuccess: update,
+  });
+  const save = useMutation({
+    mutationFn: ({ order, submit }: { order: Order; submit: boolean }) =>
+      service.save(
+        order,
+        submit,
+        options.data!,
+        dialog!.requestId,
+        dialog!.source,
+      ),
+    onSuccess: update,
+  });
   useEffect(() => {
     if (params.get("status") !== status) {
       const next = new URLSearchParams(params);
@@ -143,34 +180,26 @@ export function PurchaseOrdersWorkspace() {
       setParams(next, { replace: true });
     }
   }, [params, status, setParams]);
-  const data = useMemo(
-    () =>
-      orders.filter(
-        (o) =>
-          o.status === status &&
-          (status !== "DRAFT" || o.creator === actor) &&
-          matches(o, params, actor),
-      ),
-    [orders, status, params, actor],
-  );
-  const table = useOrdersTable(data, orderColumns);
-  // Locate the saved order after filtering and sorting, before pagination.
-  useLayoutEffect(() => {
-    const saved = pendingSelection.current;
-    if (!saved || saved.status !== status) return;
-    const reference = saved.reference;
-    const index = table
-      .getPrePaginationRowModel()
-      .rows.findIndex((row) => row.id === reference);
-    pendingSelection.current = undefined;
-    if (index < 0) return;
-    table.setPageIndex(
-      Math.floor(index / table.getState().pagination.pageSize),
-    );
-    select(reference);
-  }, [data, status, table]);
   const rows = table.getRowModel().rows;
-  const order = (rows.find((r) => r.id === selection) ?? rows[0])?.original;
+  const row = (rows.find((r) => r.id === selection) ?? rows[0])?.original;
+  function detailsQuery(o?: Order) {
+    return {
+      queryKey: ["orders", actor.id, "detail", o?.id, o?.version],
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        service.detail(o!.id, signal),
+    };
+  }
+  const detail = useQuery({ ...detailsQuery(row), enabled: !!row });
+  const order = detail.data;
+  const opening = useMutation({
+    mutationFn: (o: Order) => client.fetchQuery(detailsQuery(o)),
+  });
+  const error =
+    listing.error ??
+    documents.error ??
+    options.error ??
+    detail.error ??
+    opening.error;
   const scope = JSON.stringify([actor, order?.reference, order?.modified]);
   if (lineSelection && lineSelection.scope !== scope)
     setLineSelection(undefined);
@@ -179,11 +208,13 @@ export function PurchaseOrdersWorkspace() {
     (id) => checkedLines[id],
   );
   function open(id: string) {
-    const initial = orders.find((o) => o.reference === id);
-    if (initial) {
-      select(id);
-      setDialog({ initial, copy: false });
-    }
+    const target = rows.find((r) => r.id === id)?.original;
+    if (!target || !options.data) return;
+    select(id);
+    opening.mutate(target, {
+      onSuccess: (initial) =>
+        setDialog({ initial, requestId: crypto.randomUUID() }),
+    });
   }
   function change(next: URLSearchParams, replace = false) {
     table.setPageIndex(0);
@@ -215,13 +246,48 @@ export function PurchaseOrdersWorkspace() {
       )
     )
       return undefined;
-    return order && permitted(order, actor, action)
+    return order && !order.readOnly && permitted(order, actor, action)
       ? () => setTask({ order, action })
       : undefined;
   }
   const lineActions: Record<string, (() => void) | undefined> =
     Object.fromEntries(receiving.map((action) => [action, handler(action)]));
+  function generate(print: boolean) {
+    if (
+      !order ||
+      generation.isPending ||
+      !["APPROVED", "RECEIVED"].includes(order.status)
+    )
+      return;
+    if (order.readOnly) {
+      const file = order.pdfs?.[0];
+      return file
+        ? () => {
+            if (confirmDisclosure(order))
+              showPdf({ orderId: order.id, file, direct: print });
+          }
+        : undefined;
+    }
+    return () => {
+      if (confirmDisclosure(order)) generation.mutate({ target: order, print });
+    };
+  }
+  const [email, setEmail] = useState<Order>();
+  const directPrint = direct ?? order?.direct ?? false;
   const actions: Record<string, (() => void) | undefined> = {
+    "Preview Email":
+      order &&
+      !order.readOnly &&
+      ["APPROVED", "RECEIVED"].includes(order.status) &&
+      (order.creator === actor.username ||
+        actor.permissions.includes("orders.manage"))
+        ? () => {
+            if (confirmDisclosure(order)) setEmail(order);
+          }
+        : undefined,
+    Print: generate(directPrint),
+    "Print Purchase Order": generate(true),
+    "Preview PDF": generate(false),
     "Submit for Approval": handler("Submit for Approval"),
     Approve: handler("Approve"),
     "Return for Correction": handler("Return for Correction"),
@@ -230,11 +296,40 @@ export function PurchaseOrdersWorkspace() {
     Reactivate: handler("Reactivate"),
     ...lineActions,
     Close: () => navigate("/"),
-    "New Order": () =>
-      setDialog({ initial: newDraft(undefined, actor), copy: false }),
-    "Copy to New": order
-      ? () => setDialog({ initial: newDraft(order, actor), copy: true })
+    "New Order": canCreate
+      ? () =>
+          setDialog({
+            initial: {
+              ...newDraft(undefined, actor.username),
+              english: documents.data?.value.language === "en",
+              department: actor.department.name,
+            },
+            requestId: crypto.randomUUID(),
+          })
       : undefined,
+    "Copy to New":
+      canCreate && order && !order.readOnly
+        ? () =>
+            setDialog({
+              initial: {
+                ...newDraft(order, actor.username),
+                centre: options.data?.departments.some(
+                  (d) =>
+                    d.name === order.department &&
+                    d.costCentres.some((c) => c.code === order.centre),
+                )
+                  ? order.centre
+                  : "",
+                department: options.data?.departments.some(
+                  (d) => d.name === order.department,
+                )
+                  ? order.department
+                  : "",
+              },
+              source: order,
+              requestId: crypto.randomUUID(),
+            })
+        : undefined,
     Refresh: () => refresh(),
     "Open Order": order ? () => open(order.reference) : undefined,
     "Show Details": details ? undefined : () => show(true),
@@ -248,15 +343,32 @@ export function PurchaseOrdersWorkspace() {
   return (
     <div className="po">
       <title>Purchase Orders · Procura</title>
-      <Toolbar
-        actions={actions}
-        actor={actor}
-        switchUser={(id) => {
-          setActor(id);
-          table.setPageIndex(0);
-          setNotice("");
-        }}
-      />
+      <Toolbar actions={actions} />
+      {email && (
+        <EmailPreview
+          order={email}
+          close={() => {
+            void client.invalidateQueries({
+              queryKey: ["orders", actor.id, "detail", email.id],
+            });
+            setEmail(undefined);
+          }}
+        />
+      )}
+      {preview && <PdfPreview {...preview} close={() => showPdf(undefined)} />}
+      {generation.error && (
+        <div className="flex items-center gap-2 px-2" role="alert">
+          {generation.error.message}
+          <button
+            onClick={() => {
+              generation.reset();
+              refresh();
+            }}
+          >
+            Refresh
+          </button>
+        </div>
+      )}
       {task && (
         <Suspense fallback={<span role="status">Loading action…</span>}>
           <WorkflowDialog
@@ -264,23 +376,32 @@ export function PurchaseOrdersWorkspace() {
             initialItems={selectedItems}
             actor={actor}
             close={() => setTask(undefined)}
-            apply={(request) => {
-              const saved = service.act(task.order, actor, request);
-              update(saved);
+            apply={async (request) => {
+              await action.mutateAsync({ order: task.order, request });
               setTask(undefined);
             }}
           />
         </Suspense>
       )}
-      {storageError && (
+      {error && (
         <p role="alert">
-          Unable to load demo orders. Check browser storage and refresh.
+          {error.message}{" "}
+          <button
+            onClick={() => {
+              opening.reset();
+              refresh();
+            }}
+          >
+            Refresh
+          </button>
         </p>
       )}
-      {dialog && (
+      {dialog && options.data && (
         <PurchaseOrderDialog
-          {...dialog}
-          save={save}
+          initial={dialog.initial}
+          copy={!!dialog.source}
+          options={options.data}
+          save={(order, submit) => save.mutateAsync({ order, submit })}
           close={() => setDialog(undefined)}
         />
       )}
@@ -300,7 +421,7 @@ export function PurchaseOrdersWorkspace() {
                 </label>
               ))
             : info === "About"
-              ? "Procura · Fictional purchase order records"
+              ? "Procura · Purchase Orders"
               : "Use ↑ and ↓ to select rows, Enter to open the order, and Ctrl+C or ⌘C to copy selected text."}
           <button onClick={() => setInfo("")}>Close</button>
         </div>
@@ -322,10 +443,19 @@ export function PurchaseOrdersWorkspace() {
             {label}
           </button>
         ))}
-        <span role="status">{notice}</span>
+        <span role="status">
+          {generation.isPending
+            ? "Preparing PDF…"
+            : listing.isFetching || detail.isFetching || opening.isPending
+              ? "Loading…"
+              : notice || (order?.readOnly ? "Read-only" : "")}
+        </span>
       </div>
       <Filters
-        orders={orders}
+        readAll={readAll}
+        direct={directPrint}
+        setDirect={setDirect}
+        orders={options.data?.suppliers ?? []}
         params={params}
         refresh={() => refresh()}
         apply={(form) => {
@@ -348,7 +478,7 @@ export function PurchaseOrdersWorkspace() {
                   <DataTable
                     table={table}
                     label="Purchase orders"
-                    selected={order?.reference}
+                    selected={row?.reference}
                     select={select}
                     open={open}
                   />
@@ -386,7 +516,7 @@ export function PurchaseOrdersWorkspace() {
                         title={
                           lineActions[r]
                             ? r + " · authorized users only"
-                            : "Unavailable in this demo"
+                            : "Unavailable for this selection or account"
                         }
                         disabled={!lineActions[r]}
                         onClick={lineActions[r]}
@@ -408,7 +538,16 @@ export function PurchaseOrdersWorkspace() {
                 </>
               }
               second={
-                details && <Attachments key={order?.reference} order={order} />
+                details && (
+                  <Attachments
+                    key={order?.reference}
+                    order={order}
+                    preview={(file) => {
+                      if (order && confirmDisclosure(order))
+                        showPdf({ orderId: order.id, file, direct: false });
+                    }}
+                  />
+                )
               }
             />
           }

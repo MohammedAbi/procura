@@ -1,3 +1,4 @@
+import { supplierNotes, submissionIssues } from "./supplierReview";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newDraft, blankLine, saveDraft, savedOrders } from "./drafts";
 import { totals } from "./pricing";
@@ -21,6 +22,9 @@ describe("Demo purchase orders", () => {
       discount: 10,
     };
     expect(totals([line, line], 13.6)).toEqual({
+      vatTotal: null,
+      reverseVat: null,
+      grossTotal: null,
       subtotal: 75.3,
       discount: 7.52,
       total: 67.78,
@@ -49,6 +53,8 @@ describe("Demo purchase orders", () => {
     const source = {
       ...newDraft(),
       reference: "PO32001",
+      ourReference: "Alex",
+      supplierLimsNumber: "2026-0042",
       job: "2026-001",
       description: "Analysis, 2026-001",
       delivery: "2026-12-24",
@@ -59,6 +65,8 @@ describe("Demo purchase orders", () => {
     expect(copy).toMatchObject({
       status: "DRAFT",
       reference: "",
+      ourReference: "",
+      supplierLimsNumber: "",
       job: "",
       description: "Analysis",
       delivery: "",
@@ -91,4 +99,59 @@ describe("Demo purchase orders", () => {
     expect(() => saveDraft({ ...newDraft(), status: "APPROVED" })).toThrow();
     expect(() => saveDraft({ ...newDraft(), creator: "DEMO02" })).toThrow();
   });
+});
+
+it("flags visible customer names, missing supplier details and optional PDF omissions", () => {
+  const order = {
+    ...newDraft(),
+    customer: "Havbris Energy",
+    currency: "GBP",
+    lines: [
+      { ...blankLine("GBP"), description: "Analysis for HAVBRIS  Energy" },
+    ],
+  };
+  const notes = supplierNotes(order, {
+    currency: "GBP",
+    address: "",
+    postalCode: "",
+    city: "",
+  }).join(" ");
+  expect(notes).toContain("line 1");
+  expect(notes).toContain("street address, postal code, city");
+  expect(notes).toContain("Our Reference and LIMS");
+  expect(notes).not.toContain("default currency");
+  expect(
+    supplierNotes({
+      ...order,
+      ourReference: "Alex",
+      supplierLimsNumber: "123",
+      lines: [],
+      message: "Analysis",
+    }),
+  ).toEqual([]);
+});
+
+it("collects recharge and missing order details without requiring a quotation", () => {
+  const draft = { ...newDraft(), rechargeable: true };
+  expect(submissionIssues(draft)).toEqual(
+    expect.arrayContaining([
+      "recharge customer",
+      "product category",
+      "order description",
+      "at least one order line",
+    ]),
+  );
+  expect(
+    submissionIssues({
+      ...draft,
+      customerId: 1,
+      supplier: "Lab",
+      department: "QA",
+      category: "Analysis",
+      description: "Oil",
+      lines: [
+        { ...blankLine("GBP"), description: "Analysis", vatCode: "ZERO" },
+      ],
+    }),
+  ).toEqual([]);
 });

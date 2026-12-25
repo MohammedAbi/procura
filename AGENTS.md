@@ -2,12 +2,39 @@
 
 ## Internal Procurement, Customer Quotations and Shipment Management
 
-Version: 1.0
+Version: 1.1
 Application type: Fullstack Enterprise Web Application
 Architecture: Modular Monolith
 Development approach: Incremental, feature-based development
 
 ---
+
+## Current implementation through Phase 12
+
+Phase 12 is implemented and reviewed locally. Phase 13 (Quality Assurance)
+is next. Keep the application in development mode until deployment review.
+
+The following decisions supersede conflicting requirements in the original
+specification and roadmap.
+
+- Keep the launcher and module navigation compact. Omit redundant links
+  and retired product and price list actions.
+- Use manual purchase and quotation lines. Retain historical catalogue
+  records. Do not require catalogue entries or maintain supplier price lists.
+  Calculate authoritative totals on the server. Preserve order exchange rate
+  snapshots when monthly rates change.
+- Keep supplier quotation references and PDFs separate from optional internal
+  links to accepted customer quotation revisions on rechargeable orders.
+  Keep customer links, costs of internal purchases and internal notes off
+  customer quotations. Never include internal recharge data in supplier PDFs.
+- Shipments track outgoing samples and items independently. An accessible
+  approved or received purchase order is optional. No quotation is required.
+- Use English UI labels. Offer English and Norwegian Bokmål for documents
+  through Document Language. Do not automatically translate user-entered text.
+  Preserve generated versions and keep email previews local.
+- Keep production PDF uploads disabled until malware scanning is available.
+  Run integration tests only against the isolated local test database.
+  Never commit local credentials, generated documents or database exports.
 
 # 1. PROJECT OVERVIEW
 
@@ -3224,10 +3251,9 @@ Use fictional data and simulated user roles.
 
 - Suppliers.
 - Customers.
-- Products.
-- Departments.
-- Price lists.
-- Currency settings.
+- Departments and cost centres.
+- Company and document settings.
+- Monthly currency rates and VAT settings.
 
 ## Phase 10 – Customer Quotations
 
