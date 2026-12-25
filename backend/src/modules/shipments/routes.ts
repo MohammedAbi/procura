@@ -6,7 +6,17 @@ import { requireAccount } from "../../middleware/session.js";
 import { ApiError } from "../../middleware/errors.js";
 import type { Database } from "../../lib/db.js";
 import { pdfDisposition } from "../../lib/pdfName.js";
-import { action, check, create, id, include, present, query } from "./model.js";
+import {
+  action,
+  check,
+  create,
+  id,
+  date,
+  today,
+  totalKg,
+  present,
+  query,
+} from "./model.js";
 import {
   audit,
   availableOrders,
@@ -102,13 +112,50 @@ export function shipmentRoutes(db: Database, production: boolean) {
       db.shipment.count({ where }),
       db.shipment.findMany({
         where,
-        include,
+        select: {
+          id: true,
+          version: true,
+          number: true,
+          status: true,
+          company: true,
+          contact: true,
+          country: true,
+          description: true,
+          carrier: true,
+          tracking: true,
+          shippingDate: true,
+          expected: true,
+          creator: { select: { username: true } },
+          packages: { select: { unit: true, weight: true } },
+        },
         orderBy: { id: "asc" },
         take: 25,
         skip: (page - 1) * 25,
       }),
     ]);
-    res.json({ data: { rows: rows.map(present), count } });
+    const day = today();
+    res.json({
+      data: {
+        count,
+        rows: rows.map(({ packages, shippingDate, expected, ...row }) => ({
+          ...row,
+          shippingDate: date(shippingDate),
+          expected: date(expected),
+          overdue:
+            row.status === "SHIPPED" && !!expected && date(expected) < day,
+          packageCount: packages.length,
+          totalKg: totalKg(packages),
+        })),
+      },
+    });
+  });
+  router.get("/:id", async (req, res) => {
+    const row = await get(
+      db,
+      res.locals.user.id,
+      id.parse(Number(req.params.id)),
+    );
+    res.json({ data: present(row) });
   });
   router.post("/", async (req, res) => {
     const input = create.parse(req.body);

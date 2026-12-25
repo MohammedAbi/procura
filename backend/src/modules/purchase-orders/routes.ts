@@ -1,3 +1,4 @@
+import { generalReviewers } from "../departments/approvals.js";
 import { changeFiles } from "./supportingFiles.js";
 import { pdfDisposition } from "../../lib/pdfName.js";
 import { previewEmail } from "./email.js";
@@ -57,8 +58,9 @@ export function purchaseRoutes(db: Database, production: boolean) {
   router.get(root + "/lookups", async (req, res) => {
     z.strictObject({}).parse(req.query);
     allow(account(res).permissions.includes("orders.create"));
-    const [customerQuotations, customers, suppliers, departments] =
+    const [approvers, customerQuotations, customers, suppliers, departments] =
       await Promise.all([
+        generalReviewers(db, account(res).generalApprovers),
         db.quotation.findMany({
           where: {
             current: true,
@@ -118,6 +120,7 @@ export function purchaseRoutes(db: Database, production: boolean) {
       ]);
     res.json({
       data: {
+        approvers,
         suppliers: suppliers.map(supplierLookup),
         customerQuotations,
         customers: customers.map((c) => ({

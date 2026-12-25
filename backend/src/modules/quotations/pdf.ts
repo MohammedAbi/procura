@@ -10,7 +10,7 @@ function amount(value: Quote["total"]) {
   const [a, b] = value.toFixed(2).split(".");
   return a!.replace(/\B(?=(\d{3})+(?!\d))/g, " ") + "," + b;
 }
-function external(q: Quote) {
+export function external(q: Quote) {
   return {
     name: quotationName(q),
     number: q.number,

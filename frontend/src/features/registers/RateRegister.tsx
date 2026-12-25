@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/ui/Spinner";
 import { confirmAction } from "../../components/ui/confirmAction";
 import { VatSettings } from "./VatSettings";
 import { useSearchParams } from "react-router";
@@ -42,7 +43,7 @@ export default function ExchangeRates() {
       ) : query.data ? (
         <RateForm key={query.data.month} period={query.data} select={select} />
       ) : (
-        <p role="status">Loading rates…</p>
+        <Spinner placement="center" label="Loading rates" />
       )}
     </section>
   );

@@ -1,3 +1,4 @@
+import { today } from "../src/modules/shipments/model.js";
 import { externalOrder } from "../src/modules/purchase-orders/documents.js";
 import { osloMonth } from "../src/modules/rates/service.js";
 import assert from "node:assert/strict";
@@ -389,6 +390,13 @@ export async function checkOrders(
     )
     .expect(200);
   assert.equal(list.body.data.length, 2);
+  assert(
+    !(
+      "requestId" in list.body.data[0] ||
+      "jobs" in list.body.data[0] ||
+      "justification" in list.body.data[0].details
+    ),
+  );
   const approval = supplierPath + "/approval";
   const approve = {
     version: 4,
@@ -1377,9 +1385,25 @@ export async function checkLinkedWorkflows(
     delegateId: other.user.id,
     until: "2099-01-01",
   };
+  const accepted = await db.quotation.findFirstOrThrow({
+    where: { current: true, status: "ACCEPTED", customer: { active: true } },
+    orderBy: { id: "desc" },
+  });
   const queued = await manager.send(
     base,
-    { ...data, details: {}, requestId: randomUUID(), departmentId: dept.id },
+    {
+      ...data,
+      details: {
+        rechargeable: true,
+        customerId: accepted.customerId,
+        customerReference: "PRIVATE-REFERENCE",
+        project: "PRIVATE-PROJECT",
+        quotationReference: "SUPPLIER-OFFER",
+      },
+      customerQuotationId: accepted.id,
+      requestId: randomUUID(),
+      departmentId: dept.id,
+    },
     201,
   );
   const queuePath = base + "/" + queued.id;
@@ -1402,43 +1426,66 @@ export async function checkLinkedWorkflows(
   await other.send(queuePath + "/approve", { version: 2 });
   await admin.send(policyPath, { ...assignment, version: 1, active: false });
   await other.agent.get(queuePath).expect(404);
-  const shipment = (
-    await logistics.agent
-      .post("/api/v1/shipments")
-      .set("Origin", origin)
-      .set("X-CSRF-Token", logistics.token)
-      .send({
-        requestId: randomUUID(),
-        data: {
-          departmentId,
-          orderId: queued.id,
-          purpose: "External Analysis",
-          sender: "Laboratory",
-          senderAddress: "Oslo",
-          company: "Demo",
-          contact: "",
-          address: "",
-          postalCode: "",
-          city: "",
-          country: "",
-          telephone: "",
-          email: "",
-          carrier: "",
-          method: "",
-          tracking: "",
-          shippingDate: "",
-          expected: "",
-          description: "",
-          handling: "",
-          lims: "",
-          comments: "",
-          cost: "",
-          currency: "NOK",
-          packages: [],
-        },
-      })
-      .expect(201)
-  ).body.data;
+  const supplierDoc = await db.$transaction((tx) =>
+    externalOrder(tx, manager.user, queued.id, 3),
+  );
+  assert.equal(supplierDoc.quotation, "SUPPLIER-OFFER");
+  assert(!JSON.stringify(supplierDoc).includes(accepted.number));
+  assert.doesNotMatch(
+    JSON.stringify(supplierDoc),
+    /PRIVATE-|customerId|customerReference|customerQuotation/,
+  );
+  const createParcel = async () =>
+    (
+      await logistics.agent
+        .post("/api/v1/shipments")
+        .set("Origin", origin)
+        .set("X-CSRF-Token", logistics.token)
+        .send({
+          requestId: randomUUID(),
+          data: {
+            departmentId,
+            orderId: queued.id,
+            purpose: "External Analysis",
+            sender: "Laboratory",
+            senderAddress: "Oslo",
+            company: "Demo",
+            contact: "",
+            address: "Test Road 1",
+            postalCode: "0123",
+            city: "Oslo",
+            country: "Norway",
+            telephone: "",
+            email: "",
+            carrier: "Test",
+            method: "Express",
+            tracking: "",
+            shippingDate: "",
+            expected: "",
+            description: "Samples",
+            handling: "",
+            lims: "",
+            comments: "",
+            cost: "",
+            currency: "NOK",
+            packages: [
+              {
+                description: "Samples",
+                sampleId: "LAB",
+                quantity: 2,
+                length: "4",
+                width: "5",
+                height: "6",
+                weight: "1.25",
+                unit: "kg",
+                reference: "A",
+              },
+            ],
+          },
+        })
+        .expect(201)
+    ).body.data;
+  const shipment = await createParcel();
   assert.equal(shipment.purpose, "External Analysis");
   assert.equal(
     (await logistics.agent.get(queuePath)).body.data.shipments[0].number,
@@ -1458,17 +1505,51 @@ export async function checkLinkedWorkflows(
     version: 1,
     reason: "No dispatch",
   });
-  await manager.send(queuePath + "/cancel", {
+  const parcel = await createParcel();
+  const action = "/api/v1/shipments/" + parcel.id + "/action";
+  const day = today();
+  await logistics.send(action, { action: "ready", version: 1 });
+  await logistics.send(action, {
+    action: "ship",
+    version: 2,
+    tracking: "TEST-ONLY",
+    shippingDate: day,
+  });
+  await manager.send(
+    queuePath + "/cancel",
+    { version: 3, reason: "In transit" },
+    422,
+  );
+  await logistics.send(action, {
+    action: "deliver",
     version: 3,
-    reason: "No dispatch",
+    delivered: day,
   });
-  const quote = await db.auditLog.findFirstOrThrow({
-    where: { action: "QUOTATION_CREATE" },
-    orderBy: { id: "desc" },
+  const afterDelivery = (await manager.agent.get(queuePath).expect(200)).body
+    .data;
+  assert.equal(afterDelivery.status, "APPROVED");
+  assert.equal(afterDelivery.version, 3);
+  assert(
+    afterDelivery.lines.every(
+      (l: { received: string }) => Number(l.received) === 0,
+    ),
+  );
+  const received = await logistics.send(queuePath + "/receive-all", {
+    version: 3,
+    date: day,
   });
+  assert.equal(received.status, "RECEIVED");
+  assert.equal(received.customerQuotationId, accepted.id);
+  const sale = await db.quotation.findUniqueOrThrow({
+    where: { id: accepted.id },
+  });
+  assert.equal(sale.status, "ACCEPTED");
+  assert.equal(sale.version, accepted.version);
+  assert.equal(sale.total.toFixed(2), accepted.total.toFixed(2));
   for (const document of [
     shipment.number,
-    (quote.detail as { number: string }).number,
+    parcel.number,
+    accepted.number,
     queued.orderNumber,
   ]) {
     const audit = (
@@ -1494,4 +1575,140 @@ export async function checkLinkedWorkflows(
   );
   for (const c of [employee, reviewer, other, logistics, manager, admin])
     await c.send("/api/v1/auth/logout", {}, 204);
+}
+
+export async function checkGeneralApprovals(
+  app: Express,
+  db: Database,
+  origin: string,
+  password: string,
+  data: Awaited<ReturnType<typeof checkOrders>>,
+) {
+  const client = createClient(app, origin, password);
+  const owner = await client("DEMO03"),
+    first = await client("DEMO02"),
+    second = await client("DEMO04");
+  const draft = {
+    ...data,
+    departmentId: owner.user.department.id,
+    details: {},
+  };
+  const lookup = (await owner.agent.get(base + "/lookups").expect(200)).body
+    .data;
+  assert.deepEqual(
+    lookup.approvers.map((u: { username: string }) => u.username),
+    ["DEMO02", "DEMO04"],
+  );
+  await first.send(
+    base,
+    { ...data, requestId: randomUUID(), requestedApproverId: first.user.id },
+    422,
+  );
+  await owner.send(
+    base,
+    { ...draft, requestId: randomUUID(), requestedApproverId: owner.user.id },
+    422,
+  );
+  const assigned = await owner.send(
+    base,
+    { ...draft, requestId: randomUUID(), requestedApproverId: second.user.id },
+    201,
+  );
+  const path = base + "/" + assigned.id;
+  await owner.send(path + "/submit", { version: 1 });
+  const pending = await first.agent
+    .get(base)
+    .query({ status: "PENDING_APPROVAL", orderNumber: assigned.orderNumber })
+    .expect(200);
+  assert.equal(pending.body.data[0].id, assigned.id);
+  await first.send(path + "/approve", { version: 2 }, 403);
+  await first.send(path + "/return", { version: 2, reason: " " }, 400);
+  const returned = await first.send(path + "/return", {
+    version: 2,
+    reason: "Correction",
+  });
+  assert.equal(returned.status, "DRAFT");
+  assert.equal(returned.correction, "Correction");
+  assert.equal(returned.requestedApproverId, second.user.id);
+  await first.agent.get(path).expect(404);
+  await owner.send(path + "/submit", { version: 3 });
+  await first.send(path + "/approve", { version: 4 }, 403);
+  const result = await second.send(path + "/approve", { version: 4 });
+  assert.equal(result.approverId, second.user.id);
+  for (const who of [first, second]) {
+    const shared = await owner.send(
+      base,
+      { ...draft, requestId: randomUUID(), requestedApproverId: null },
+      201,
+    );
+    const key = base + "/" + shared.id;
+    await owner.send(key + "/submit", { version: 1 });
+    await first.agent.get(key).expect(200);
+    await second.agent.get(key).expect(200);
+    await who.send(key + "/approve", { version: 2 });
+  }
+  // Exercise the third slot and live permission revocation in the isolated test database.
+  const role = await db.role.findUniqueOrThrow({ where: { name: "APPROVER" } });
+  const grant = { userId: owner.user.id, roleId: role.id };
+  const thirdOrder = await first.send(
+    base,
+    { ...data, requestId: randomUUID() },
+    201,
+  );
+  const thirdPath = base + "/" + thirdOrder.id;
+  await first.send(thirdPath + "/submit", { version: 1 });
+  await owner.send(thirdPath + "/approve", { version: 2 }, 403);
+  await db.userRole.create({ data: grant });
+  try {
+    const reviewers = (await first.agent.get(base + "/lookups").expect(200))
+      .body.data.approvers;
+    assert(reviewers.some((u: { id: number }) => u.id === owner.user.id));
+    const approved = await owner.send(thirdPath + "/approve", { version: 2 });
+    assert.equal(approved.approverId, owner.user.id);
+  } finally {
+    await db.userRole.delete({ where: { userId_roleId: grant } });
+  }
+  const race = await owner.send(
+    base,
+    { ...draft, requestId: randomUUID() },
+    201,
+  );
+  const racePath = base + "/" + race.id;
+  await owner.send(racePath + "/submit", { version: 1 });
+  const decisions = await Promise.all(
+    [first, second].map((c) =>
+      c.agent
+        .post(racePath + "/approve")
+        .set("Origin", origin)
+        .set("X-CSRF-Token", c.token)
+        .send({ version: 2 }),
+    ),
+  );
+  assert.deepEqual(decisions.map((r) => r.status).sort(), [200, 409]);
+  const final = (await owner.agent.get(racePath).expect(200)).body.data;
+  assert.equal(final.status, "APPROVED");
+  assert.equal(final.version, 3);
+  assert.equal(
+    await db.auditLog.count({ where: { orderId: race.id, action: "APPROVE" } }),
+    1,
+  );
+  assert.equal(
+    final.approverId,
+    decisions.find((r) => r.status === 200)?.body.data.approverId,
+  );
+  const own = await first.send(base, { ...data, requestId: randomUUID() }, 201);
+  await first.send(base + "/" + own.id + "/submit", { version: 1 });
+  await first.send(
+    base + "/" + own.id + "/return",
+    { version: 2, reason: "Correction" },
+    403,
+  );
+  await first.send(base + "/" + own.id + "/approve", { version: 2 }, 403);
+  await owner.send(base + "/" + own.id + "/approve", { version: 2 }, 403);
+  await second.send(base + "/" + own.id + "/approve", { version: 2 });
+  for (const c of [owner, first, second])
+    await c.send("/api/v1/auth/logout", {}, 204);
+  console.log(
+    "Named and open company-wide PO approvals, returns and self-approval prevention passed.",
+  );
 }

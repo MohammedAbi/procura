@@ -1,4 +1,4 @@
-import { approvers } from "../departments/approvals.js";
+import { generalReviewers, approvers } from "../departments/approvals.js";
 import { rateFor } from "../rates/service.js";
 import {
   amounts,
@@ -24,6 +24,17 @@ export async function transition(
   const manager = a.permissions.includes("orders.manage");
   const active = o.lines.filter((l) => !l.cancelled);
   const where = { id: o.id };
+  async function reviewers() {
+    if (!a.generalApprovers.length)
+      return o.requestedApproverId === null && o.departmentId
+        ? approvers(tx, o.departmentId)
+        : [];
+    const users = await generalReviewers(tx, a.generalApprovers);
+    if (action === "return") return users;
+    return users.filter(
+      (u) => o.requestedApproverId === null || o.requestedApproverId === u.id,
+    );
+  }
   async function requirePurchasingAccess() {
     const { customerId, rechargeable } = readDetails(o.details);
     if (rechargeable) {
@@ -92,10 +103,10 @@ export async function transition(
       );
       await tx.$queryRaw`SELECT id FROM Department WHERE id=${o.departmentId} FOR UPDATE`;
       check(
-        (await approvers(tx, o.departmentId!)).some(
-          (u) => u.id !== o.creatorId,
-        ),
-        "No other active approver for this department. Save your draft and contact Administration.",
+        (await reviewers()).some((u) => u.id !== o.creatorId),
+        a.generalApprovers.length
+          ? "No eligible approver. Select another approver or contact Administration."
+          : "No other active approver for this department. Save your draft and contact Administration.",
       );
       const snapshot = await rateFor(tx, o.currency, o);
       check(
@@ -120,7 +131,7 @@ export async function transition(
       allow(
         !owner &&
           o.departmentId !== null &&
-          (await approvers(tx, o.departmentId)).some((u) => u.id === a.id) &&
+          (await reviewers()).some((u) => u.id === a.id) &&
           a.permissions.includes("orders.approve.department"),
       );
       check(

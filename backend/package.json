@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit",
     "build": "npm run generate && tsc -p tsconfig.build.json",
     "test": "vitest run",
+    "test:performance": "node --import tsx tests/performance.ts",
     "test:integration": "node --env-file=.env.test --import tsx tests/integration.ts",
     "lint": "eslint .",
     "format:check": "prettier --check .",

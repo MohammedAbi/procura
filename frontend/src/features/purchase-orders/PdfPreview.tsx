@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/ui/Spinner";
 import { useEffect, useRef, useState } from "react";
 import type {
   PDFDocumentLoadingTask,
@@ -217,11 +218,12 @@ export function PdfPreview({
           </>
         )}
         <div className="flex-1 overflow-auto bg-navigation p-3">
-          {!pdf && !error && <p role="status">Loading PDF…</p>}
+          {!pdf && !error && <Spinner placement="center" label="Loading PDF" />}
           <p className="sr-only" lang={file.language}>
             {accessibleText}
           </p>
           <canvas
+            hidden={!pdf}
             ref={canvas}
             className="mx-auto max-w-none bg-white"
             style={{ width: zoom + "%", maxWidth: zoom * 8 + "px" }}

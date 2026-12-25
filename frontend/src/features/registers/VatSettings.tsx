@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/ui/Spinner";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import {
@@ -28,8 +29,10 @@ export function VatSettings() {
   });
   const record = query.data;
   if (!record)
-    return (
-      <p role="status">{query.error?.message ?? "Loading VAT settings…"}</p>
+    return query.error ? (
+      <p role="alert">{query.error.message}</p>
+    ) : (
+      <Spinner placement="center" label="Loading VAT settings" />
     );
   return (
     <div className="bar border-b border-line">

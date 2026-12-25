@@ -4,7 +4,7 @@ Procura is an internal application for laboratory and technical service teams to
 
 ## Project status
 
-Phase 12.2A–D is implemented and tested locally. Continue with response sizes, caching, audit search and load testing in 12.2E–H before Phase 13 quality assurance. This is a development build. Email stays local and production PDF uploads remain disabled pending malware scanning.
+The Phase 13 functional and permissions review is complete locally. Release readiness and deployment review are next. This is a development build. Email stays local and production PDF uploads remain disabled pending malware scanning.
 
 For a new installation, follow [Backend installation](#backend-installation) and [Frontend installation](#frontend-installation). See [AGENTS.md](AGENTS.md) for the current scope and [OpenAPI](docs/openapi.yaml) for the API contract.
 
@@ -19,6 +19,35 @@ For a new installation, follow [Backend installation](#backend-installation) and
 
 Demo passwords come from the local seed configuration. Record numbers vary by database. A customer quotation can be linked to a rechargeable purchase order after acceptance. Shipments can be created independently.
 
+## Phase 13 — Functional and permissions review
+
+The local review on 26 December 2026 covered the following controls.
+
+| Area | Verified behavior |
+| --- | --- |
+| Department and company-wide approval | Named approval is exclusive. Another eligible reviewer can return with a reason. Creators cannot approve or return their own order. Removing a grant takes effect on the next request. |
+| Concurrent decisions | Two reviewers submitted the same PO version. One succeeded, one received HTTP 409 and the audit log recorded one approval. |
+| Money and quantities | Whole quantities, discounted line rounding, VAT, separate reverse charge, cancelled lines, NOK conversion and saved monthly rates. Partial receipts and reversals preserve history. |
+| External documents | Checks on PDF input fields and email previews cover internal notes, internal LIMS references, shipment costs and customer recharge details. Always review visible free text, including item descriptions and messages, before sharing. |
+| Connected records | An accepted quotation linked to a rechargeable PO. Active shipments blocked cancellation. Delivery left PO quantities at zero. Receiving the service separately completed the PO and preserved the quotation version and total. |
+| Sessions | Sign-out, expiry and changes to user access clear protected query data, including administration and exchange rates. |
+
+### Repeat the checks
+
+Run `npm run typecheck`, `npm test`, `npm run lint`, `npm run build` and `npm audit` in each application directory. In `backend`, use the isolated test setup below and run `npm run test:integration`. The suite writes fictional records and temporarily grants a third test reviewer approval access. It removes that grant in a cleanup block. Keep the test role assignments at their seeded defaults.
+
+The review passed 42 backend and 49 frontend unit tests and the MySQL integration suite. Both builds passed. npm reported zero known vulnerabilities. ESLint reported two existing React Compiler warnings for TanStack Table and no errors.
+
+Chromium smoke checks covered navigation, quotation revisions, shipment links, audit filtering, refresh, and signing out followed by Back. To repeat the keyboard check at 1366×768, 1440×900, 1920×1080 and 2560×1440, focus **New Order**, press **Enter**, then **Tab**. Check that focus stays inside the visible dialog. Press **Escape** to close the untouched draft. Loading spinners retain screen-reader labels and respect reduced motion.
+
+Before deployment, verify staging migrations and recovery from backup, review deployment secrets and session settings, and repeat browser checks with assistive technology and zoom. The local review does not establish production readiness or accessibility conformance.
+
+## Company-wide PO approval
+
+In **Purchase Orders → New Order → Internal Information**, leave **Approver (optional)** at **Any general approver** for a shared queue. One eligible person can approve or return the PO. Select a name to reserve approval for that person. All eligible general approvers can view pending orders and return them for correction with a reason. The selection stays in place on resubmission unless the creator changes it. Creators cannot review their own orders. A copied order starts with an open selection. The summary distinguishes the requested reviewer from the actual approver.
+
+To enable this mode, set `PO_GENERAL_APPROVERS` in `backend/.env` to three distinct comma-separated usernames, using the exact account spelling. Restart the API and refresh the browser. The local development choices are DEMO02, DEMO04 and SUPERUSER. Each must already have active approval access. The setting grants no roles. An empty setting restores department routing. Resolve pending named assignments before removing a reviewer. If an assigned account becomes unavailable, the creator can cancel and reactivate the PO to select a replacement.
+
 ## Phase 12.2 — API performance
 
 Update the frontend and backend together. In an existing development installation, run `npm run migrate` and `npm run generate` in `backend`, restart the API and reload the frontend. No reseeding is required.
@@ -28,7 +57,26 @@ Update the frontend and backend together. In an existing development installatio
 - Quotation and shipment editors request lookup data when opened. Ordinary PO saves skip reloading the supplier directory. **Refresh** still reloads the PO lookup data.
 - Account status, session version, department and role permissions are checked on every authenticated request. The API reads these together and checks live assignments for approvers.
 
-### Local measurements
+- PO and shipment lists return summaries. Load the selected record with `GET /api/v1/purchase-orders/{id}` or `GET /api/v1/shipments/{id}`.
+- Workspace results stay fresh for 10 seconds. Visible lists normally refresh every minute and on window focus. PO sorts that load all pages skip interval refresh. Use **Refresh** for immediate updates.
+- Exact quotation searches use an indexed audit column backfilled from event details. Slow API requests log method, route template, status and elapsed milliseconds. Set `SLOW_API_MS` to a positive integer to override the 500 ms threshold.
+
+### Concurrent local reads, phases E–H
+
+A disposable MySQL instance held 10,000 POs, 10,020 quotations, 5,015 shipments and over 100,000 audit events. Twenty signed-in sessions ran one warm-up wave and five measured waves, five requests per endpoint per wave. Each row covers 25 measured requests per run.
+
+| Request | Median ms before → after | p95 ms before → after | Response bytes before → after |
+| --- | ---: | ---: | ---: |
+| Approved POs | 303 → 45 | 344 → 52 | 40,123 → 10,473 |
+| Accepted quotations | 292 → 36 | 339 → 43 | 8,810 → 8,810 |
+| Shipped parcels | 314 → 34 | 347 → 45 | 39,287 → 8,069 |
+| Audit search for QT95000 | 1,073 → 35 | 1,122 → 45 | 728 → 728 |
+
+The requests share a connection pool, so faster audit searches can improve other timings. This short mixed workload excludes detail retrieval, writes, browser rendering and production network latency.
+
+To repeat from `backend`, use a fresh disposable MySQL server at `127.0.0.1:33479` with user `bench` and database `procura_test`. In a separate shell export `NODE_ENV=test`, both database URLs pointing only to this instance, `FRONTEND_ORIGIN`, a temporary `SESSION_SECRET` and `SEED_PASSWORD`. Run `npx prisma migrate deploy`, then `node --import tsx prisma/seed.ts`, then `npm run test:performance -- --prepare` once. Repeat with `npm run test:performance` without preparing again.
+
+### Earlier sequential measurements, phases A–D
 
 Seven warm sequential requests per endpoint on the small isolated MySQL database gave the following medians. Data volume varied slightly between runs. These are API timings without browser rendering or concurrent traffic.
 
@@ -45,7 +93,7 @@ The quotation response fell from 138 KiB to 9 KiB. The selected revision require
 
 For an existing development installation, run `npm run migrate` and `npm run generate` in `backend` and restart the API. Leave existing users and records in place.
 
-1. Open **Administration → Departments → PO Approvers**. Review departments without coverage. Choose an eligible primary and optionally an alternate or a delegate with an inclusive Oslo end date. Active assignments replace the default department approvers. Submission requires an approver other than the creator.
+1. Open **Administration → Departments → PO Approvers**. Check the active reviewers. In department mode, choose a primary and optionally an alternate or a delegate with an inclusive Oslo end date. In company-wide mode, the list is read-only and covers all departments. Submission requires an approver other than the creator.
 2. Open an accepted customer quotation in **Quotations**. In **Purchase Orders → New Order**, enable **Recharge to Customer** and select that revision. Enter supplier prices separately. Save, submit and have another eligible user approve. Follow the linked numbers with an account authorized for the destination.
 3. Select the approved PO and open **Supporting Documents** in Attachments. Upload a test PDF under the appropriate category. Supporting documents stay internal. Check **View History** after upload or removal.
 4. As Logistics, select an approved or received PO and click **Create Shipment**. Check the prefilled recipient, choose **External Analysis** and save a draft. Follow its PO link back. Draft, ready and shipped records prevent PO cancellation. Use **New Shipment** for independent deliveries.
@@ -206,7 +254,7 @@ Run these from `frontend/`.
 | --- | --- |
 | npm run dev | Start the development server |
 | npm run typecheck | Check TypeScript without emitting files |
-| npm test | Run the purchase order unit tests |
+| npm test | Run the frontend unit tests |
 | npm run lint | Run ESLint |
 | npm audit | Check the locked dependency tree for known vulnerabilities |
 | npm run format:check | Check formatting |
@@ -332,7 +380,7 @@ Use New Order, Copy to New or an order number to open the dialog. Only My New dr
 
 Legacy demo orders remain untouched in browser storage and are excluded from the live workspace. The application stores only layout preferences locally.
 
-React Hook Form manages fields and order lines. Changing the supplier or currency preserves existing numeric prices and discounts, so review them before saving. Decimal.js rounds each discounted line to two places before summing. The NOK preview uses fixed fictional rates dated 01.12.2026. The backend calculates authoritative amounts and assigns permanent references for API-created orders.
+React Hook Form manages fields and order lines. Changing the supplier or currency preserves existing numeric prices and discounts, so review them before saving. Decimal.js rounds each discounted line to two places before summing. The NOK preview uses the saved exchange rate when available and the current monthly rate for a new conversion. The backend calculates authoritative amounts and assigns permanent references for API-created orders.
 
 ### Local workflow test
 

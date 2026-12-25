@@ -1,4 +1,5 @@
-import { coverage, policy, assign } from "./approvals.js";
+import { ApiError } from "../../middleware/errors.js";
+import { generalReviewers, coverage, policy, assign } from "./approvals.js";
 import { Router, json } from "express";
 import { z } from "zod";
 import type { Database } from "../../lib/db.js";
@@ -15,7 +16,16 @@ export function departmentRoutes(db: Database) {
     "/approval-policies",
     requireAccount(db, "departments.manage"),
     async (_, res) => {
-      res.json({ data: await coverage(db) });
+      const names = res.locals.user.generalApprovers;
+      res.json({
+        data: names.length
+          ? {
+              general: true,
+              users: await generalReviewers(db, names),
+              departments: [],
+            }
+          : await coverage(db),
+      });
     },
   );
   router.post(
@@ -23,6 +33,12 @@ export function departmentRoutes(db: Database) {
     requireAccount(db, "departments.manage"),
     json({ limit: "4kb" }),
     async (req, res) => {
+      if (res.locals.user.generalApprovers.length)
+        throw new ApiError(
+          409,
+          "GENERAL_APPROVAL",
+          "Company-wide approval is enabled.",
+        );
       const data = await db.$transaction((tx) =>
         assign(
           tx,

@@ -13,6 +13,8 @@ it("uses the default port", () => {
   expect(readConfig(valid).PORT).toBe(3001);
 });
 it.each([
+  { PO_GENERAL_APPROVERS: "one,two" },
+  { PO_GENERAL_APPROVERS: "one,two,ONE" },
   { SESSION_SECRET: "short" },
   { DATABASE_URL: "invalid" },
   { NODE_ENV: "production" },

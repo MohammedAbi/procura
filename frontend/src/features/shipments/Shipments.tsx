@@ -1,5 +1,7 @@
+import { Spinner } from "../../components/ui/Spinner";
+import { workspaceCache, listCache } from "../../services/http";
 import { decimalText } from "../../utils/decimal";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -32,6 +34,24 @@ import {
   type Shipment,
   type Status,
 } from "./model";
+type Summary = Pick<
+  Shipment,
+  | "id"
+  | "version"
+  | "number"
+  | "status"
+  | "creator"
+  | "company"
+  | "contact"
+  | "country"
+  | "description"
+  | "carrier"
+  | "tracking"
+  | "totalKg"
+  | "shippingDate"
+  | "expected"
+  | "overdue"
+> & { packageCount: number };
 const actions = {
   tracking: "Update Tracking",
   ready: "Mark Ready",
@@ -59,6 +79,12 @@ function Workspace({ userId }: { userId: number }) {
     (Object.keys(statuses).find((k) => k === params.get("status")) as
       Status | undefined) ?? "DRAFT";
   const [search, setSearch] = useState(params.get("search") ?? "");
+  const [term, setTerm] = useState(search);
+  useEffect(() => {
+    if (search === term) return;
+    const timer = setTimeout(() => setTerm(search), 250);
+    return () => clearTimeout(timer);
+  }, [search, term]);
   const page = Math.max(
     1,
     Math.min(100000, Number.parseInt(params.get("page") ?? "1", 10) || 1),
@@ -68,7 +94,7 @@ function Workspace({ userId }: { userId: number }) {
   }
   const [selected, select] = useState<number>();
   const fromOrder = Number(params.get("newFrom")) || undefined;
-  const [editor, edit] = useState<Editor | undefined>(
+  const [editor, edit] = useState<(Editor & { target?: Summary }) | undefined>(
     fromOrder ? { fromOrder } : undefined,
   );
   const [task, decide] = useState<Task>();
@@ -87,17 +113,31 @@ function Workspace({ userId }: { userId: number }) {
     queryFn: ({ signal }) => request<Lookups>("/lookups", undefined, signal),
   });
   const list = useQuery({
-    queryKey: [...key, status, search, page],
+    queryKey: [...key, "list", status, term, page],
     queryFn: ({ signal }) =>
-      request<{ rows: Shipment[]; count: number }>(
-        "?" + new URLSearchParams({ status, search, page: String(page) }),
+      request<{ rows: Summary[]; count: number }>(
+        "?" + new URLSearchParams({ status, search: term, page: String(page) }),
         undefined,
         signal,
       ),
-    refetchInterval: 60000,
+    ...listCache,
   });
   const rows = list.data?.rows ?? [];
-  const row = rows.find((s) => s.id === selected) ?? rows[0];
+  const summary =
+    editor?.target ?? rows.find((s) => s.id === selected) ?? rows[0];
+  const detail = useQuery({
+    ...workspaceCache,
+    queryKey: [...key, "detail", summary?.id, summary?.version],
+    enabled: !!summary,
+    queryFn: ({ signal }) =>
+      request<Shipment>("/" + summary!.id, undefined, signal),
+  });
+  const row = detail.data;
+  function openShipment(target: Summary) {
+    if (!editReady) return;
+    select(target.id);
+    edit({ target });
+  }
   const total = list.data?.count ?? 0;
   const refresh = () => client.invalidateQueries({ queryKey: key });
   function switchTo(value: Status) {
@@ -113,6 +153,8 @@ function Workspace({ userId }: { userId: number }) {
       return;
     }
     setSearch("");
+    setTerm("");
+    void client.invalidateQueries({ queryKey: ["orders", userId, "detail"] });
     navigate(
       { status: s.status, page: String(s.page ?? 1) },
       { replace: !!fromOrder },
@@ -127,7 +169,7 @@ function Workspace({ userId }: { userId: number }) {
     row && ["READY", "SHIPPED", "DELIVERED"].includes(row.status);
   const editable = row && (row.status === "DRAFT" || row.status === "READY");
   const track = row && trackingLink(row);
-  const error = profile.error ?? list.error ?? options.error;
+  const error = profile.error ?? list.error ?? detail.error ?? options.error;
   function print(kind: "labels" | "packing-list") {
     if (row)
       preview({
@@ -277,20 +319,20 @@ function Workspace({ userId }: { userId: number }) {
               {rows.map((r) => (
                 <tr
                   key={r.id}
-                  aria-selected={r.id === row?.id}
+                  aria-selected={r.id === summary?.id}
                   style={
-                    r.id === row?.id
+                    r.id === summary?.id
                       ? { background: "var(--color-selected)" }
                       : undefined
                   }
                   onClick={() => select(r.id)}
-                  onDoubleClick={() => editReady && edit({ source: r })}
+                  onDoubleClick={() => openShipment(r)}
                 >
                   <td>
                     <button
                       disabled={!editReady}
                       className="underline"
-                      onClick={() => edit({ source: r })}
+                      onClick={() => openShipment(r)}
                     >
                       {r.number}
                     </button>
@@ -305,7 +347,7 @@ function Workspace({ userId }: { userId: number }) {
                   <td className="truncate max-w-36" title={r.tracking}>
                     {r.tracking}
                   </td>
-                  <td className="text-right!">{r.packages.length}</td>
+                  <td className="text-right!">{r.packageCount}</td>
                   <td className="text-right!">
                     {r.totalKg ? r.totalKg.replace(".", ",") + " kg" : "—"}
                   </td>
@@ -320,18 +362,26 @@ function Workspace({ userId }: { userId: number }) {
               ))}
             </tbody>
           </table>
-          {!rows.length && (
-            <p role="status" className="p-3">
-              {list.isPending
-                ? "Loading shipments…"
-                : search
+          {list.isPending ? (
+            <Spinner placement="table" label="Loading shipments" />
+          ) : (
+            !rows.length && (
+              <p role="status" className="p-3">
+                {search
                   ? "No matching shipments."
                   : "No shipments in this view."}
-            </p>
+              </p>
+            )
           )}
         </div>
         <div className="bar">
-          <span role="status">{notice}</span>
+          <span role="status">
+            {!editor && detail.isFetching && !row ? (
+              <Spinner label="Loading shipment" />
+            ) : (
+              notice
+            )}
+          </span>
           <span className="ml-auto">
             Page {page} of {Math.max(1, Math.ceil(total / 25))}
           </span>
@@ -524,10 +574,14 @@ function Workspace({ userId }: { userId: number }) {
           </>
         )}
       </section>
-      {editor && !options.data && (
+      {editor && (!options.data || (editor.target && !row)) && (
         <div className="bar">
           <span role="status">
-            {options.error ? "Unable to load recipients." : "Loading shipment…"}
+            {options.error || detail.error ? (
+              "Unable to load shipment."
+            ) : (
+              <Spinner label="Loading shipment" />
+            )}
           </span>
           <button onClick={() => saved()}>Cancel</button>
         </div>
@@ -541,10 +595,13 @@ function Workspace({ userId }: { userId: number }) {
         </p>
       ) : (
         editor &&
+        (!editor.target || row?.id === editor.target.id) &&
         options.data &&
         profile.data && (
           <ShipmentDialog
-            {...editor}
+            fromOrder={editor.fromOrder}
+            copy={editor.copy}
+            source={editor.target ? row : editor.source}
             options={options.data}
             company={profile.data.value}
             close={saved}
@@ -559,7 +616,7 @@ function Workspace({ userId }: { userId: number }) {
           direct={false}
           close={() => {
             preview(undefined);
-            void refresh();
+            void client.invalidateQueries({ queryKey: [...key, "detail"] });
           }}
         />
       )}

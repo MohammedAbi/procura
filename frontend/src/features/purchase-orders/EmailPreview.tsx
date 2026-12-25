@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/ui/Spinner";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -89,7 +90,7 @@ export function EmailPreview({
                 </button>
               </>
             ) : (
-              !error && <p>Preparing PDF…</p>
+              !error && <Spinner placement="center" label="Preparing PDF" />
             )}
             {(error || save.error) && (
               <p role="alert">{(error ?? save.error)?.message}</p>

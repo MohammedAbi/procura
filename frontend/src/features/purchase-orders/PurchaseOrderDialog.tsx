@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/ui/Spinner";
 import {
   confirmDiscard,
   confirmAction,
@@ -215,7 +216,7 @@ export function PurchaseOrderDialog({
                 : date(record.created)}
             </div>
             {isSubmitting ? (
-              <span role="status">Saving…</span>
+              <Spinner label="Saving" />
             ) : error ? (
               <strong
                 className="max-h-20 overflow-auto max-w-[42%]"

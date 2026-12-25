@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/ui/Spinner";
 import { confirmAction } from "../../components/ui/confirmAction";
 import { ApprovalDialog } from "./ApprovalDialog";
 import { useState } from "react";
@@ -246,7 +247,12 @@ export default function Suppliers() {
         )}
       </div>
       <footer className="bar" role="status">
-        {query.isFetching ? "Loading suppliers…" : rows.length + " suppliers"} ·{" "}
+        {query.isFetching ? (
+          <Spinner label="Loading suppliers" />
+        ) : (
+          rows.length + " suppliers"
+        )}{" "}
+        ·{" "}
         {manage
           ? "Select a company to edit or its approval status to review"
           : "Read only"}{" "}

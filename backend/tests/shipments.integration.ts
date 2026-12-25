@@ -2,10 +2,13 @@ import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import request from "supertest";
 import type { Express } from "express";
-import { today } from "../src/modules/shipments/model.js";
+import type { Database } from "../src/lib/db.js";
+import { external } from "../src/modules/shipments/pdf.js";
+import { include, today } from "../src/modules/shipments/model.js";
 
 export async function checkShipments(
   app: Express,
+  db: Database,
   origin: string,
   password: string,
 ) {
@@ -117,6 +120,17 @@ export async function checkShipments(
   await send(action, { action: "ready", version: 1 }, 409);
   const ready = await send(action, { action: "ready", version: 2 });
   assert.equal(ready.status, "READY");
+  const stored = await db.shipment.findUniqueOrThrow({
+    where: { id: first.id },
+    include,
+  });
+  assert.equal(stored.comments, data.comments);
+  const shippingDocument = external(stored);
+  assert.equal(shippingDocument.packages[0]?.sampleId, parcel.sampleId);
+  assert.doesNotMatch(
+    JSON.stringify(shippingDocument),
+    /PRIVATE-TEST|LAB-PRIVATE|450[.,]15|comments|lims|cost|orderId/,
+  );
   await send(
     action,
     { action: "save", version: 3, data: { ...data, packages: [] } },
@@ -176,6 +190,17 @@ export async function checkShipments(
       .expect(200)
   ).body.data;
   assert.equal(list.rows[0].number, first.number);
+  assert(
+    !(
+      "packages" in list.rows[0] ||
+      "history" in list.rows[0] ||
+      "comments" in list.rows[0]
+    ),
+  );
+  const selected = (await agent.get(base + path).expect(200)).body.data;
+  assert.equal(list.rows[0].packageCount, selected.packages.length);
+  assert.equal(list.rows[0].totalKg, selected.totalKg);
+  assert(selected.history.length > 0);
   await agent.get(base + path + "/pdf/packing-list/5").expect(200);
   await send(action, { action: "cancel", version: 5, reason: "Late" }, 422);
   await send(
@@ -213,6 +238,7 @@ export async function checkShipments(
     assert.equal(copy.files.length, 0);
   }
   await login("DEMO07");
+  await agent.get(base + path).expect(403);
   await agent.get(base + path + file).expect(403);
   await agent.get(base + path + "/pdf/labels/6").expect(403);
   console.log(

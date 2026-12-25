@@ -41,7 +41,12 @@ export async function authenticate(
 export function unauthorized() {
   return new ApiError(401, "AUTH_REQUIRED", "Sign in to continue.");
 }
-export async function identity(db: Database, id: number, version: number) {
+export async function identity(
+  db: Database,
+  id: number,
+  version: number,
+  generalApprovers: string[] = [],
+) {
   // Resolve live account state and permissions together on each authenticated request.
   const rows = await db.$queryRaw<
     {
@@ -78,6 +83,7 @@ export async function identity(db: Database, id: number, version: number) {
     username: first.username,
     displayName: first.displayName,
     department,
+    generalApprovers,
     approvalDepartments: permissions.has("orders.approve.department")
       ? await approvalDepartments(db, { id, department })
       : [],

@@ -7,7 +7,7 @@ const topics = [
       "Choose New Order and select an approved supplier. Supplier Quotation Number identifies their offer. Attach their PDF under Supplier Information.",
       "Choose the department that will pay, product category and order description. Keep customer names and confidential references out of the description, item text and message. Use Internal Justification for staff notes.",
       "For customer work, tick Recharge to Customer and choose an accepted customer quotation. This internal link fills the customer and reference. Enter supplier costs separately.",
-      "Add a line with description, whole quantity, unit, price and VAT. Save and Close keeps the draft in My New. Submit for Approval sends it to Pending. A different eligible approver must approve it or return it for correction.",
+      "Add a line with description, whole quantity, unit, price and VAT. If the Approver dropdown is available, select one person or leave it open to any general approver. Save and Close keeps the draft in My New. Submit for Approval sends it to Pending. Only the selected person can approve a named order. Any general approver except the creator can return it for correction with a reason.",
       "Under Approved, select the PO and preview the PDF. Attach reports or invoices in Supporting Documents. Logistics can choose Create Shipment from the summary. Use Receive Item for a partial delivery or Receive Entire Order when all work is complete.",
       "To correct a receipt, Purchasing selects Reverse Receipt, chooses the original items and enters whole quantities and a reason. Check View History for the original receipt and reversal.",
     ],
@@ -37,7 +37,7 @@ const topics = [
     "administration",
     "Administration",
     [
-      "Under Departments, open PO Approvers to review coverage. Choose a primary approver, an alternate and optionally a temporary delegate with an inclusive end date. Active assignments replace the normal department list.",
+      "Under Departments, open PO Approvers to review coverage. With company-wide approval, the three configured reviewers cover every department. In department mode, choose a primary approver, an alternate and optionally a temporary delegate with an inclusive end date. Active assignments replace the normal department list.",
       "If submission is blocked, check for an active approver other than the requester. Check supplier approval and the current month’s exchange rate under Financial Settings.",
       "In Audit Log, search by PO, QT or SH number, or combine filters. Dates use Oslo time. User department refers to the actor’s current department.",
       "Use Tab and Shift+Tab to move between fields. Ctrl+S saves an editable draft. Escape closes a dialog. Choose Keep Editing to preserve unsaved changes.",

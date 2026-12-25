@@ -1,3 +1,4 @@
+import { generalReviewers } from "../departments/approvals.js";
 import { defaultVat } from "./vat.js";
 import { documents } from "../settings/schemas.js";
 import { rateFor } from "../rates/service.js";
@@ -18,6 +19,14 @@ import {
 import { readDetails, type Draft, type LineInput } from "./schemas.js";
 
 async function fields(tx: Tx, actor: Actor, data: Draft, existing?: Order) {
+  if (data.requestedApproverId != null) {
+    const users = await generalReviewers(tx, actor.generalApprovers);
+    check(
+      data.requestedApproverId !== (existing?.creatorId ?? actor.id) &&
+        users.some((u) => u.id === data.requestedApproverId),
+      "Select another active general approver or leave Approver blank.",
+    );
+  }
   if (data.departmentId) {
     allow(
       data.departmentId === actor.department.id ||
@@ -126,6 +135,7 @@ async function fields(tx: Tx, actor: Actor, data: Draft, existing?: Order) {
     "Invalid recurrence dates.",
   );
   return {
+    requestedApproverId: data.requestedApproverId,
     costCentreId,
     customerQuotationId,
     supplierId: data.supplierId,
@@ -185,6 +195,7 @@ export async function createOrder(
     include,
   });
   await audit(tx, actor, order, source ? "COPY" : "CREATE", {
+    requestedApproverId: order.requestedApproverId,
     ...(source ? { source } : {}),
     ...(values.customerQuotationId
       ? { customerQuotationId: values.customerQuotationId }

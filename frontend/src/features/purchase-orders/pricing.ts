@@ -1,6 +1,7 @@
-import Decimal from "decimal.js";
+import DecimalJs from "decimal.js";
 import type { Line } from "./orders";
 
+const Decimal = DecimalJs.clone({ precision: 48 });
 export const vatOptions = {
   VAT25: "25%",
   VAT15: "15%",

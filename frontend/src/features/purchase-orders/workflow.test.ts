@@ -1,4 +1,4 @@
-import { outstanding } from "./workflow";
+import { outstanding, permitted } from "./workflow";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mockOrders as service } from "./mockOrders";
 import { blankLine, newDraft } from "./drafts";
@@ -322,4 +322,29 @@ it("excludes cancelled lines from totals and receiving and protects active recei
   });
   expect(full.lines.map((l) => l.received)).toEqual([0, 3]);
   expect(full.status).toBe("RECEIVED");
+});
+it("lets another general approver return a pending PO but reserves approval for the selected person", () => {
+  const order = {
+    ...draft(),
+    status: "PENDING_APPROVAL" as const,
+    requestedApproverId: 4,
+  };
+  const user = {
+    id: 2,
+    username: "DEMO02",
+    displayName: "Reviewer",
+    department: { id: 2, name: "Other" },
+    roles: ["APPROVER"],
+    permissions: ["orders.approve.department", "orders.review.department"],
+    generalApprovers: ["DEMO02", "DEMO04", "SUPERUSER"],
+  };
+  expect(permitted(order, user, "Approve")).toBe(false);
+  expect(permitted(order, user, "Return for Correction")).toBe(true);
+  expect(
+    permitted(
+      { ...order, creator: user.username },
+      user,
+      "Return for Correction",
+    ),
+  ).toBe(false);
 });

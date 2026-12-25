@@ -10,6 +10,7 @@ type Policy = {
   active: boolean;
 };
 type Coverage = {
+  general?: boolean;
   users: { id: number; username: string; displayName: string }[];
   departments: {
     id: number;
@@ -50,6 +51,29 @@ export function Approvers() {
       setNotice("Saved approval assignments for " + dept.name + ".");
     },
   });
+  if (query.data?.general)
+    return (
+      <details className="border-b border-line p-3">
+        <summary className="cursor-pointer font-semibold">
+          PO Approvers · All departments
+        </summary>
+        <p className="my-2">
+          Any eligible reviewer can return a PO for correction. Choose one
+          person to approve or leave approval open to any general approver.
+          Nobody can approve their own order.
+        </p>
+        {query.data.users.map((u) => (
+          <p key={u.id}>
+            {u.displayName} · {u.username}
+          </p>
+        ))}
+        {query.data.users.length < 3 && (
+          <p role="alert">
+            Some configured approvers are unavailable. Contact Administration.
+          </p>
+        )}
+      </details>
+    );
   const gaps = query.data?.departments
     .filter((d) => !d.eligible.length)
     .map((d) => d.name);

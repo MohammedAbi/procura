@@ -1,3 +1,4 @@
+import { listCache } from "../../services/http";
 import {
   getCoreRowModel,
   getPaginationRowModel,
@@ -76,6 +77,8 @@ export function useOrdersTable(
   if (focusId && id === "reference") query.set("focusId", String(focusId));
   const key = query.toString();
   const listing = useQuery({
+    ...listCache,
+    refetchInterval: local ? false : listCache.refetchInterval,
     queryKey: ["orders", userId, "list", local, key],
     queryFn: async ({ signal }) => {
       const result = await page(key, signal);

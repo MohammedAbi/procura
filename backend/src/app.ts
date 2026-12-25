@@ -25,6 +25,7 @@ import { authRoutes } from "./modules/auth/routes.js";
 
 export function createApp(config: Config, db: Database) {
   const app = express();
+  app.locals.generalApprovers = config.PO_GENERAL_APPROVERS;
   const secure = config.NODE_ENV === "production";
   const cookie = secure ? "__Host-procura" : "procura.sid";
   const store = new PrismaSessionStore(db, {
@@ -64,6 +65,22 @@ export function createApp(config: Config, db: Database) {
   );
   const api = express.Router();
   app.use("/api/v1", api);
+  api.use((req, res, next) => {
+    const start = performance.now();
+    res.once("finish", () => {
+      const ms = Math.round(performance.now() - start);
+      if (ms >= config.SLOW_API_MS && req.route) {
+        // Only log route templates, never URLs, headers, identities or payloads.
+        console.warn("Slow API request", {
+          method: req.method,
+          route: req.baseUrl + req.route.path,
+          status: res.statusCode,
+          ms,
+        });
+      }
+    });
+    next();
+  });
   api.get("/health", (_req, res) => res.json({ data: { status: "ok" } }));
   api.get("/ready", async (_req, res) => {
     try {
@@ -194,7 +211,7 @@ export function createApp(config: Config, db: Database) {
             : {
                 action: { startsWith: "QUOTATION_" },
                 orderId: null,
-                detail: { path: "$.number", equals: number },
+                quotationNumber: number,
               },
       );
     }
@@ -230,6 +247,7 @@ export function createApp(config: Config, db: Database) {
           status: true,
           actor: { select: { username: true } },
           detail: true,
+          quotationNumber: true,
           order: { select: { orderNumber: true } },
         },
         orderBy: [{ createdAt: direction }, { id: direction }],
@@ -238,10 +256,11 @@ export function createApp(config: Config, db: Database) {
       }),
     ]);
     res.json({
-      data: data.map(({ detail, ...e }) => {
+      data: data.map(({ detail, quotationNumber, ...e }) => {
         const d = detail as Record<string, unknown> | null;
         const number =
           e.order?.orderNumber ??
+          quotationNumber ??
           (typeof d?.number === "string" && /^(QT|SH)\d+$/.test(d.number)
             ? d.number
             : null);

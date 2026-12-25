@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/ui/Spinner";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type ReactNode } from "react";
 import { Layers } from "lucide-react";
@@ -6,6 +7,8 @@ import {
   api,
   session,
   endSession,
+  clearProtectedData,
+  accessKey,
   type User,
 } from "../../services/http";
 import { Session } from "./session";
@@ -24,7 +27,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
     },
     onSuccess: async (user) => {
       await client.cancelQueries({ queryKey: ["session"] });
-      client.removeQueries({ queryKey: ["orders"] });
+      clearProtectedData();
       client.setQueryData(["session"], user);
     },
   });
@@ -38,9 +41,9 @@ export function SessionGate({ children }: { children: ReactNode }) {
   });
   if (account.isPending)
     return (
-      <p className="p-4" role="status">
-        Checking session…
-      </p>
+      <div className="flex min-h-dvh items-center">
+        <Spinner placement="center" label="Checking session" />
+      </div>
     );
   if (account.isError && !account.data)
     return (
@@ -91,7 +94,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
               className="h-button font-semibold bg-toolbar border border-strong rounded-panel hover:bg-navigation"
               disabled={login.isPending}
             >
-              {login.isPending ? "Signing in…" : "Sign In"}
+              {login.isPending ? <Spinner label="Signing in" /> : "Sign In"}
             </button>
           </div>
         </form>
@@ -99,7 +102,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
     );
   return (
     <Session.Provider
-      key={account.data.id}
+      key={accessKey(account.data)}
       value={{
         user: account.data,
         signOut: () => logout.mutate(),

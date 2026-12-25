@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/ui/Spinner";
 import { useQuery } from "@tanstack/react-query";
 import { useSession } from "../../app/providers/session";
 import { date, request, type Quote } from "./model";
@@ -86,7 +87,7 @@ export function QuotationRecords({ quote }: { quote: Quote }) {
           View History · Revision (Oslo time)
         </summary>
         {history.isPending ? (
-          <p role="status">Loading history…</p>
+          <Spinner placement="center" label="Loading history" />
         ) : history.isError ? (
           <p role="alert">Could not load quotation history.</p>
         ) : (

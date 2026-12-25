@@ -46,6 +46,7 @@ export const include = {
   costCentre: true,
   creator: { select: { username: true } },
   updatedBy: { select: { username: true } },
+  requestedApprover: { select: { username: true, displayName: true } },
   approver: { select: { username: true } },
   customerQuotation: { select: { number: true, revision: true } },
   jobs: true,
@@ -170,11 +171,26 @@ export function access(actor: Actor): Prisma.PurchaseOrderWhereInput {
   const OR: Prisma.PurchaseOrderWhereInput[] = [];
   if (has("orders.read.own")) OR.push({ creatorId: actor.id });
   if (has("orders.manage")) OR.push({ status: { not: "DRAFT" } });
-  if (has("orders.review.department"))
+  if (has("orders.review.department")) {
+    const general = actor.generalApprovers.length > 0;
     OR.push({
       departmentId: { in: actor.approvalDepartments.map((d) => d.id) },
-      status: { in: ["PENDING_APPROVAL", "APPROVED", "RECEIVED"] },
+      status: {
+        in: general
+          ? ["APPROVED", "RECEIVED"]
+          : ["PENDING_APPROVAL", "APPROVED", "RECEIVED"],
+      },
     });
+    if (
+      actor.generalApprovers.includes(actor.username) &&
+      has("orders.approve.department")
+    ) {
+      OR.push(
+        { status: "PENDING_APPROVAL" },
+        { approverId: actor.id, status: { in: ["APPROVED", "RECEIVED"] } },
+      );
+    }
+  }
   if (has("receipts.create") || has("receipts.reverse"))
     OR.push({ status: { in: ["APPROVED", "RECEIVED"] } });
   return { OR };

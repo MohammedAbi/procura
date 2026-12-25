@@ -51,12 +51,13 @@ export function quotationRoutes(db: Database, production: boolean) {
         id: key,
         OR: [{ creatorId: res.locals.user.id }, { status: { not: "DRAFT" } }],
       },
-      select: { id: true },
+      select: { id: true, number: true },
     });
     if (!quote) throw new ApiError(404, "NOT_FOUND", "Quotation not found.");
     const events = await db.auditLog.findMany({
       where: {
         action: { startsWith: "QUOTATION_" },
+        quotationNumber: quote.number,
         detail: { path: "$.quotationId", equals: key },
       },
       select: {

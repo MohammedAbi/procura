@@ -5,7 +5,19 @@ export const client = new QueryClient({
     mutations: { retry: false, gcTime: 0 },
   },
 });
+// Cache only versioned workspace data and user-scoped lists. Hidden tabs stop polling.
+export const workspaceCache = {
+  staleTime: 10000,
+  gcTime: 120000,
+  refetchOnWindowFocus: "always",
+} as const;
+export const listCache = {
+  ...workspaceCache,
+  refetchInterval: 60000,
+  refetchIntervalInBackground: false,
+} as const;
 export interface User {
+  generalApprovers?: string[];
   approvalDepartments?: { id: number; name: string }[];
   id: number;
   username: string;
@@ -16,18 +28,25 @@ export interface User {
 }
 class Unauthorized extends Error {}
 let token = "";
+// Keep only the session query, including during an in-flight /auth/me check.
+export function clearProtectedData() {
+  client.removeQueries({
+    predicate: (query) => query.queryKey[0] !== "session",
+  });
+}
+export function accessKey(user: User) {
+  return JSON.stringify([
+    user.id,
+    user.department.id,
+    user.permissions,
+    user.roles,
+    user.generalApprovers,
+    user.approvalDepartments?.map((d) => d.id).sort((a, b) => a - b),
+  ]);
+}
 export function endSession() {
   token = "";
-  client.removeQueries({ queryKey: ["shipments"] });
-  client.removeQueries({ queryKey: ["orders"] });
-  client.removeQueries({ queryKey: ["quotations"] });
-  client.removeQueries({ queryKey: ["customers"] });
-  client.removeQueries({ queryKey: ["suppliers"] });
-  client.removeQueries({ queryKey: ["departments"] });
-  client.removeQueries({ queryKey: ["products"] });
-  client.removeQueries({ queryKey: ["prices"] });
-  client.removeQueries({ queryKey: ["exchange-rates"] });
-  client.removeQueries({ queryKey: ["administration"] });
+  clearProtectedData();
   client.setQueryData(["session"], null);
 }
 export async function api<T>(
@@ -70,18 +89,18 @@ export async function api<T>(
 }
 export async function session(signal: AbortSignal) {
   try {
-    return (await api<{ data: User }>("/auth/me", undefined, signal)).data;
+    const user = (await api<{ data: User }>("/auth/me", undefined, signal))
+      .data;
+    const previous = client.getQueryData<User | null>(["session"]);
+    if (previous && accessKey(previous) !== accessKey(user)) {
+      token = "";
+      clearProtectedData();
+    }
+    return user;
   } catch (e) {
     if (e instanceof Unauthorized) {
       token = "";
-      client.removeQueries({ queryKey: ["shipments"] });
-      client.removeQueries({ queryKey: ["orders"] });
-      client.removeQueries({ queryKey: ["quotations"] });
-      client.removeQueries({ queryKey: ["customers"] });
-      client.removeQueries({ queryKey: ["suppliers"] });
-      client.removeQueries({ queryKey: ["departments"] });
-      client.removeQueries({ queryKey: ["products"] });
-      client.removeQueries({ queryKey: ["prices"] });
+      clearProtectedData();
       return null;
     }
     throw e;

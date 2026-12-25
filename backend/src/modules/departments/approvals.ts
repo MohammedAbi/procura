@@ -79,6 +79,16 @@ export async function approvalDepartments(
     select: { id: true, name: true },
   });
 }
+export async function generalReviewers(tx: Tx, names: string[]) {
+  if (!names.length) return [];
+  const users = await tx.user.findMany({
+    where: { ...eligible, username: { in: names } },
+    select: { id: true, username: true, displayName: true },
+  });
+  return users
+    .filter((user) => names.includes(user.username))
+    .sort((a, b) => names.indexOf(a.username) - names.indexOf(b.username));
+}
 export async function approvers(tx: Tx, departmentId: number) {
   const rule = await tx.approvalPolicy.findUnique({ where: { departmentId } });
   const ids = members(rule);

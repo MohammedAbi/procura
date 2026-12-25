@@ -178,6 +178,7 @@ export async function log(
     data: {
       actorId,
       action: "QUOTATION_" + event,
+      quotationNumber: q.number,
       detail: {
         quotationId: q.id,
         ...(attachmentId ? { attachmentId } : {}),

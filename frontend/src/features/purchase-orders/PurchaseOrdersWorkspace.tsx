@@ -1,3 +1,5 @@
+import { Spinner } from "../../components/ui/Spinner";
+import { workspaceCache } from "../../services/http";
 import { EmailPreview } from "./EmailPreview";
 import { confirmDisclosure } from "./supplierReview";
 import { PdfPreview } from "./PdfPreview";
@@ -152,6 +154,9 @@ export function PurchaseOrdersWorkspace() {
     change(next);
     focus(saved.id);
     refresh(false);
+    void client.invalidateQueries({
+      queryKey: ["shipments", actor.id, "lookups"],
+    });
     setNotice(
       saved.reference +
         " · " +
@@ -187,6 +192,7 @@ export function PurchaseOrdersWorkspace() {
   const row = (rows.find((r) => r.id === selection) ?? rows[0])?.original;
   function detailsQuery(o?: Order) {
     return {
+      ...workspaceCache,
       queryKey: ["orders", actor.id, "detail", o?.id, o?.version],
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         service.detail(o!.id, signal),
@@ -374,7 +380,7 @@ export function PurchaseOrdersWorkspace() {
         </div>
       )}
       {task && (
-        <Suspense fallback={<span role="status">Loading action…</span>}>
+        <Suspense fallback={<Spinner label="Loading action" />}>
           <WorkflowDialog
             {...task}
             initialItems={selectedItems}
@@ -448,11 +454,13 @@ export function PurchaseOrdersWorkspace() {
           </button>
         ))}
         <span role="status">
-          {generation.isPending
-            ? "Preparing PDF…"
-            : listing.isFetching || detail.isFetching || opening.isPending
-              ? "Loading…"
-              : notice || (order?.readOnly ? "Read-only" : "")}
+          {generation.isPending ? (
+            <Spinner label="Preparing PDF" />
+          ) : opening.isPending || detail.isFetching ? (
+            <Spinner label="Loading" />
+          ) : (
+            notice || (order?.readOnly ? "Read-only" : "")
+          )}
         </span>
       </div>
       <Filters
@@ -480,6 +488,7 @@ export function PurchaseOrdersWorkspace() {
               first={
                 <>
                   <DataTable
+                    loading={listing.isPending}
                     table={table}
                     label="Purchase orders"
                     selected={row?.reference}

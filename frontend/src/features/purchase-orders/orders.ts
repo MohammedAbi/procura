@@ -123,6 +123,8 @@ export interface Order {
   centre: string;
   job: string;
   justification: string;
+  requestedApproverId?: number | null;
+  requestedApprover?: string;
   approver: string;
   approval: string;
   cancellation: string;

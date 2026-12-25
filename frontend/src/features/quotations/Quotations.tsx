@@ -1,3 +1,5 @@
+import { Spinner } from "../../components/ui/Spinner";
+import { workspaceCache, listCache } from "../../services/http";
 import { decimalText } from "../../utils/decimal";
 import { encodePdf } from "../../utils/encodePdf";
 import { useEffect, useRef, useState } from "react";
@@ -112,7 +114,7 @@ function Workspace() {
         undefined,
         signal,
       ),
-    refetchInterval: 60000,
+    ...listCache,
   });
   function go(n: number) {
     const next = new URLSearchParams(params);
@@ -152,6 +154,7 @@ function Workspace() {
     (history?.parent === current?.id ? history?.id : undefined) ??
     current?.id;
   const details = useQuery({
+    ...workspaceCache,
     queryKey: [...key, "detail", detailId, current?.version, current?.status],
     enabled: !!detailId,
     queryFn: ({ signal }) =>
@@ -189,6 +192,7 @@ function Workspace() {
     document.reset();
   }
   async function saved(row: Quote) {
+    void client.invalidateQueries({ queryKey: ["orders", user.id, "lookups"] });
     await client.invalidateQueries({ queryKey: key, refetchType: "none" });
     switchTo(row.status, row.id, row.number);
     if (status === row.status && term === row.number && page === 1)
@@ -374,12 +378,16 @@ function Workspace() {
             </button>
           )}
           {!dialog && detailId && details.isPending && (
-            <span role="status">Loading details…</span>
+            <Spinner label="Loading details" />
           )}
           {dialog && (!choices.data || (dialog.sourceId && !q)) && (
             <>
               <span role="status">
-                {error ? "Unable to open quotation." : "Loading quotation…"}
+                {error ? (
+                  "Unable to open quotation."
+                ) : (
+                  <Spinner label="Loading quotation" />
+                )}
               </span>
               <button onClick={() => open(undefined)}>Cancel</button>
             </>
@@ -464,12 +472,10 @@ function Workspace() {
               ))}
             </tbody>
           </table>
-          {!rows.length && (
-            <p className="p-3">
-              {list.isPending
-                ? "Loading quotations…"
-                : "No matching quotations."}
-            </p>
+          {list.isPending ? (
+            <Spinner placement="table" label="Loading quotations" />
+          ) : (
+            !rows.length && <p className="p-3">{"No matching quotations."}</p>
           )}
         </div>
         {q && (

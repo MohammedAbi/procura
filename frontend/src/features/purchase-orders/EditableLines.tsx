@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/ui/Spinner";
 import { DecimalInput } from "../../components/ui/DecimalInput";
 import { confirmAction } from "../../components/ui/confirmAction";
 import { useState } from "react";
@@ -312,15 +313,17 @@ export function EditableLines({ readonly }: { readonly: boolean }) {
           </>
         ) : (
           <span role="status">
-            {live && query.isPending
-              ? "Loading rate…"
-              : live && query.error
-                ? "Could not load exchange rates."
-                : live
-                  ? "Missing " +
-                    currency +
-                    " rate · Save as draft until a rate is entered."
-                  : "No recorded rate"}
+            {live && query.isPending ? (
+              <Spinner label="Loading rate" />
+            ) : live && query.error ? (
+              "Could not load exchange rates."
+            ) : live ? (
+              "Missing " +
+              currency +
+              " rate · Save as draft until a rate is entered."
+            ) : (
+              "No recorded rate"
+            )}
           </span>
         )}
       </div>

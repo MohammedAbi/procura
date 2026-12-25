@@ -16,7 +16,7 @@ paths:
         - { name: search, in: query, schema: { type: string, maxLength: 150 } }
       responses:
         "200":
-          description: data.count and data.rows containing shipment fields, number, version, status, packages, totalKg, overdue, history and file metadata.
+          description: data.count and data.rows containing summaries with number, version, status, packageCount, totalKg and overdue.
         default: { $ref: "#/components/responses/Error" }
     post:
       summary: Create a private numbered draft with shipments.manage
@@ -45,6 +45,17 @@ paths:
       security: [{ session: [] }]
       responses:
         "200": { description: Customers, suppliers, departments and accessible approved or received orders }
+        default: { $ref: "#/components/responses/Error" }
+  /shipments/{id}:
+    get:
+      summary: Read one shipment with shipments.manage
+      description: Drafts are private to their creator.
+      security: [{ session: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200":
+          description: Shipment details with packages, history and file metadata.
         default: { $ref: "#/components/responses/Error" }
   /shipments/{id}/action:
     post:
@@ -596,12 +607,13 @@ paths:
       security: [{ session: [] }]
       responses:
         "200":
-          description: Department coverage and eligible users
+          description: Department coverage and eligible users, or general=true with company-wide reviewers and an empty departments list.
         default:
           $ref: "#/components/responses/Error"
   "/approval-policies/{id}":
     post:
       summary: Set department approval assignments with departments.manage
+      description: Unavailable in company-wide mode.
       security: [{ session: [] }]
       parameters:
         - { in: path, name: id, required: true, schema: { type: integer, minimum: 1 } }
@@ -1398,7 +1410,7 @@ paths:
               - desc
       responses:
         "200":
-          description: Success. The data field contains the requested resource or records.
+          description: Purchase order summaries. Fetch individual orders for full details, lines and attachments.
         default:
           $ref: "#/components/responses/Error"
     post:
@@ -3564,6 +3576,10 @@ components:
     CreateOrder:
       type: object
       properties:
+        requestedApproverId:
+          type: [integer, "null"]
+          minimum: 1
+          description: Optional exclusive approver across departments. Null allows any eligible approver. All eligible general reviewers can return pending orders with a reason. Creators cannot approve or return their own orders.
         customerQuotationId:
           type: [integer, "null"]
           minimum: 1
@@ -3764,6 +3780,7 @@ components:
             id: { type: integer, minimum: 1 }
             version: { type: integer, minimum: 1 }
             reviewed: { const: true }
+        requestedApproverId: { $ref: "#/components/schemas/CreateOrder/properties/requestedApproverId" }
         customerQuotationId: { $ref: "#/components/schemas/CreateOrder/properties/customerQuotationId" }
         supplierId: { $ref: "#/components/schemas/CreateOrder/properties/supplierId" }
         departmentId: { $ref: "#/components/schemas/CreateOrder/properties/departmentId" }
@@ -3793,6 +3810,7 @@ components:
     EditOrder:
       type: object
       properties:
+        requestedApproverId: { $ref: "#/components/schemas/CreateOrder/properties/requestedApproverId" }
         customerQuotationId:
           type: [integer, "null"]
           minimum: 1

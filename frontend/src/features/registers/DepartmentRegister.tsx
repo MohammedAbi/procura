@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/ui/Spinner";
 import { confirmAction } from "../../components/ui/confirmAction";
 import { Approvers } from "./Approvers";
 import { Link, useSearchParams } from "react-router";
@@ -412,9 +413,11 @@ export function DepartmentRegister({ centres }: { centres: boolean }) {
         )}
       </div>
       <footer className="bar" role="status">
-        {query.isFetching
-          ? "Loading…"
-          : rows.length + (rows.length === 1 ? " record" : " records")}{" "}
+        {query.isFetching ? (
+          <Spinner label="Loading" />
+        ) : (
+          rows.length + (rows.length === 1 ? " record" : " records")
+        )}{" "}
         · {manage ? "Select a name to edit" : "Read only"}{" "}
         {notice && <span className="ml-auto">{notice}</span>}
       </footer>

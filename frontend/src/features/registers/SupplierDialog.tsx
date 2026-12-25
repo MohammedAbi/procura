@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/ui/Spinner";
 import { confirmDiscard } from "../../components/ui/confirmAction";
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
@@ -446,7 +447,7 @@ function CompanyDialog(
           )}
           {canEdit && (
             <button disabled={save.isPending} className="font-semibold">
-              {save.isPending ? "Saving…" : "Save " + kind}
+              {save.isPending ? <Spinner label="Saving" /> : "Save " + kind}
             </button>
           )}
           <button type="button" disabled={save.isPending} onClick={dismiss}>

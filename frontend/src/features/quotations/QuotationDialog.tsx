@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/ui/Spinner";
 import { Link } from "react-router";
 import { DecimalInput } from "../../components/ui/DecimalInput";
 import {
@@ -45,7 +46,7 @@ function LinkedOrders({ id }: { id: number }) {
     <section className="mt-3 text-table" aria-label="Linked purchase orders">
       <h2 className="font-semibold">Linked purchase orders (internal)</h2>
       {orders.isPending ? (
-        <p role="status">Loading orders…</p>
+        <Spinner placement="center" label="Loading orders" />
       ) : orders.isError ? (
         <p role="alert">Unable to load linked orders.</p>
       ) : orders.data.length === 0 ? (

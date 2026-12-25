@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/ui/Spinner";
 import { lazy, Suspense } from "react";
 import { HomePage } from "../../features/home/HomePage";
 import { Route, Routes, Link, Navigate, useSearchParams } from "react-router";
@@ -47,21 +48,39 @@ export function AppRoutes() {
                 <HomePage />
               ) : path === "/administration" ? (
                 <Suspense
-                  fallback={<p role="status">Loading administration…</p>}
+                  fallback={
+                    <Spinner
+                      placement="center"
+                      label="Loading administration"
+                    />
+                  }
                 >
                   <Administration />
                 </Suspense>
               ) : path === "/shipments" ? (
-                <Suspense fallback={<p role="status">Loading shipments…</p>}>
+                <Suspense
+                  fallback={
+                    <Spinner placement="center" label="Loading shipments" />
+                  }
+                >
                   <Shipments />
                 </Suspense>
               ) : path === "/quotations" ? (
-                <Suspense fallback={<p role="status">Loading quotations…</p>}>
+                <Suspense
+                  fallback={
+                    <Spinner placement="center" label="Loading quotations" />
+                  }
+                >
                   <Quotations />
                 </Suspense>
               ) : path === "/purchase-orders" ? (
                 <Suspense
-                  fallback={<p role="status">Loading purchase orders…</p>}
+                  fallback={
+                    <Spinner
+                      placement="center"
+                      label="Loading purchase orders"
+                    />
+                  }
                 >
                   <PurchaseOrdersWorkspace />
                 </Suspense>

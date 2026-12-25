@@ -92,8 +92,13 @@ export function OrderInformation({
       (await api<{ data: Supplier }>("/suppliers/" + id)).data,
     onSuccess: (record) => openSupplier(record),
   });
-  const manage = useSession().user.permissions.includes("suppliers.manage");
+  const { user } = useSession();
+  const manage = user.permissions.includes("suppliers.manage");
   const { register, setValue, getValues, control } = useFormContext<Order>();
+  const chosen = useWatch({ control, name: "requestedApproverId" });
+  const available = options.approvers.filter(
+    (a) => a.username !== getValues("creator"),
+  );
   const [lookup, toggle] = useState(false);
   const [recharge, recurring, investment, before] = useWatch({
     control,
@@ -403,6 +408,33 @@ export function OrderInformation({
                   <option key={d}>{d}</option>
                 ))}
               </datalist>
+              {(!!user.generalApprovers?.length || !!chosen) && (
+                <label>
+                  Approver (optional)
+                  <select
+                    {...register("requestedApproverId", {
+                      setValueAs: (v) => (v ? Number(v) : null),
+                    })}
+                  >
+                    <option value="">Any general approver</option>
+                    {chosen && !available.some((a) => a.id === chosen) && (
+                      <option value={chosen}>
+                        {getValues("requestedApprover")} (unavailable)
+                      </option>
+                    )}
+                    {available.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.displayName} · {a.username}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="text-support text-secondary">
+                    {chosen
+                      ? "Only this person can approve. Other general approvers can return it for correction."
+                      : "Any one eligible approver can review this order."}
+                  </span>
+                </label>
+              )}
               <label>
                 Cost Centre
                 <select {...register("centre")}>

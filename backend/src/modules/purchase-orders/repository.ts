@@ -1,3 +1,4 @@
+import { readDetails } from "./schemas.js";
 import { refreshDrafts } from "../rates/service.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import type { Database } from "../../lib/db.js";
@@ -50,6 +51,7 @@ export async function mutate(
     });
     if (!claimed.count) conflict();
     const previous = {
+      requestedApproverId: order.requestedApproverId,
       status: order.status,
       version: order.version,
       total: order.total.toFixed(2),
@@ -65,6 +67,7 @@ export async function mutate(
       previousStatus: previous.status,
       previous,
       newValues: {
+        requestedApproverId: result.requestedApproverId,
         status: result.status,
         version: result.version,
         total: result.total.toFixed(2),
@@ -197,16 +200,39 @@ export async function list(
       orderBy: [orderBy, { id: "asc" }],
       skip: (current - 1) * pageSize,
       take: pageSize,
-      include: {
-        supplier: { select: { id: true, name: true, active: true } },
-        department: true,
+      select: {
+        id: true,
+        version: true,
+        orderNumber: true,
+        status: true,
+        createdAt: true,
+        updatedAt: true,
+        category: true,
+        description: true,
+        delivery: true,
+        currency: true,
+        total: true,
+        details: true,
+        supplier: { select: { name: true } },
+        department: { select: { name: true } },
         creator: { select: { username: true } },
-        customerQuotation: { select: { number: true, revision: true } },
-        jobs: true,
         _count: { select: { lines: { where: { comment: { not: "" } } } } },
       },
     }),
   ]);
-  await refreshDrafts(db, data);
-  return { data, meta: { page: current, pageSize, total } };
+  const rows = data.map(({ details, ...row }) => {
+    const { supplierRef, rechargeable, beforeApproval, investment, recurring } =
+      readDetails(details);
+    return {
+      ...row,
+      details: {
+        supplierRef,
+        rechargeable,
+        beforeApproval,
+        investment,
+        recurring,
+      },
+    };
+  });
+  return { data: rows, meta: { page: current, pageSize, total } };
 }

@@ -18,6 +18,7 @@ export async function generatePdf(order: Order) {
 }
 type Named = { id: number; name: string };
 export type Lookups = {
+  approvers: { id: number; username: string; displayName: string }[];
   customerQuotations: {
     id: number;
     number: string;
@@ -74,6 +75,8 @@ type Stored = {
   updatedBy?: Person;
   createdAt: string;
   updatedAt: string;
+  requestedApproverId: number | null;
+  requestedApprover?: Person;
   approver?: Person;
   approvedAt?: string;
   correction?: string;
@@ -194,6 +197,8 @@ export function fromApi(o: Stored): Order {
     created: day(o.createdAt),
     modified: o.updatedAt,
     modifiedBy: o.updatedBy?.username ?? "",
+    requestedApproverId: o.requestedApproverId,
+    requestedApprover: o.requestedApprover?.username,
     approver: o.approver?.username ?? "",
     approval: day(o.approvedAt),
     correction: o.correction ?? "",
@@ -231,12 +236,59 @@ export const detail = async (id: number, signal: AbortSignal) =>
   fromApi(
     (await api<{ data: Stored }>(base + "/" + id, undefined, signal)).data,
   );
+type ListRow = Pick<
+  Stored,
+  | "id"
+  | "version"
+  | "orderNumber"
+  | "status"
+  | "createdAt"
+  | "updatedAt"
+  | "creator"
+  | "category"
+  | "description"
+  | "delivery"
+  | "currency"
+  | "total"
+  | "_count"
+> & {
+  supplier: { name: string } | null;
+  department: { name: string } | null;
+  details: Pick<
+    Order,
+    | "supplierRef"
+    | "rechargeable"
+    | "beforeApproval"
+    | "investment"
+    | "recurring"
+  >;
+};
+function listOrder(row: ListRow): Order {
+  return {
+    ...newDraft(undefined, row.creator.username),
+    ...row.details,
+    id: row.id,
+    version: row.version,
+    reference: row.orderNumber,
+    status: row.status,
+    created: day(row.createdAt),
+    modified: row.updatedAt,
+    delivery: day(row.delivery),
+    supplier: row.supplier?.name ?? "",
+    department: row.department?.name ?? "",
+    category: row.category,
+    description: row.description,
+    currency: row.currency,
+    total: Number(row.total),
+    commented: !!row._count?.lines,
+  };
+}
 export async function page(query: string, signal: AbortSignal) {
   const response = await api<{
-    data: Stored[];
+    data: ListRow[];
     meta: { total: number; page: number };
   }>(base + "?" + query, undefined, signal);
-  return { rows: response.data.map(fromApi), ...response.meta };
+  return { rows: response.data.map(listOrder), ...response.meta };
 }
 function lookup(values: Named[], name: string, label: string) {
   if (!name.trim()) return null;
@@ -295,6 +347,7 @@ export async function save(
         ? { id: source.id, version: source.version, reviewed: true }
         : undefined,
     customerQuotationId: o.rechargeable ? o.customerQuotationId : null,
+    requestedApproverId: o.requestedApproverId || null,
     supplierId: lookup(options.suppliers, o.supplier, "supplier"),
     departmentId: lookup(options.departments, o.department, "department"),
     description: o.description,

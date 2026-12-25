@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import request from "supertest";
 import type { Express } from "express";
-import { today } from "../src/modules/quotations/model.js";
+import { external } from "../src/modules/quotations/pdf.js";
+import { today, include } from "../src/modules/quotations/model.js";
 import type { Database } from "../src/lib/db.js";
 
 export async function checkQuotations(
@@ -95,6 +96,17 @@ export async function checkQuotations(
   const act = (action: string, version: number, reason = "", expected = 200) =>
     send(path + "/action", { action, version, reason }, expected);
   await act("accept", 2, "Invalid", 422);
+  const stored = await db.quotation.findUniqueOrThrow({
+    where: { id: first.id },
+    include,
+  });
+  assert.equal(stored.comments, d.comments);
+  const customerPdf = external(stored);
+  assert.equal(customerPdf.description, d.description);
+  assert.doesNotMatch(
+    JSON.stringify(customerPdf),
+    /NEVER_PRINT_410|LAB-10[12]|comments|limsJobs/,
+  );
   const doc = await send(path + "/pdf", { version: 2 });
   const pdf = path + "/pdf/" + doc.version;
   const preview = await agent.get(base + pdf).expect(200);
@@ -106,6 +118,10 @@ export async function checkQuotations(
   );
   assert.equal(preview.body.slice(0, 5).toString(), "%PDF-");
   const sent = await act("send", 2);
+  assert.doesNotMatch(
+    JSON.stringify(sent.documents[0].preview),
+    /NEVER_PRINT_410|LAB-10[12]/,
+  );
   assert.equal(sent.documents[0].preview.to, d.email);
   assert.equal(sent.documents[0].preview.attachment, doc.name);
   assert.equal(sent.status, "SENT");

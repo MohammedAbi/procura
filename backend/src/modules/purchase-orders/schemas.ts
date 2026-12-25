@@ -85,6 +85,7 @@ export const line = z.strictObject({
 export type LineInput = z.infer<typeof line>;
 export const draft = z
   .strictObject({
+    requestedApproverId: id.nullable(),
     supplierId: id.nullable(),
     customerQuotationId: id.nullable(),
     departmentId: id.nullable(),

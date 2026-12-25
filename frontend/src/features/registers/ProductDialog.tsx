@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/ui/Spinner";
 import { confirmAction } from "../../components/ui/confirmAction";
 import { useEffect, useRef } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
@@ -222,7 +223,7 @@ export function ProductDialog({
             </section>
           </fieldset>
           {manage && suppliers.isPending && (
-            <p role="status">Loading suppliers…</p>
+            <Spinner placement="center" label="Loading suppliers" />
           )}
           {manage && suppliers.error && (
             <p role="alert">

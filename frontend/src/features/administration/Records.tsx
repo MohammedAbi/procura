@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/ui/Spinner";
 import { Fragment, useState } from "react";
 import { ArrowDown, ArrowUp, Minus, Plus } from "lucide-react";
 import { useSearchParams } from "react-router";
@@ -284,7 +285,7 @@ export function Records({ audit }: { audit: boolean }) {
       {query.error ? (
         <p role="alert">{query.error.message}</p>
       ) : !data ? (
-        <p role="status">Loading…</p>
+        <Spinner placement="center" label="Loading" />
       ) : (
         <>
           <div className="overflow-auto max-h-[65dvh]">

@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/ui/Spinner";
 import { confirmAction } from "../../components/ui/confirmAction";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
@@ -218,8 +219,12 @@ export default function ProductRegister() {
         )}
       </div>
       <footer className="bar" role="status">
-        {query.isFetching ? "Loading…" : rows.length + " products"} ·{" "}
-        {manage ? "Select a code to edit" : "Read only"}
+        {query.isFetching ? (
+          <Spinner label="Loading" />
+        ) : (
+          rows.length + " products"
+        )}{" "}
+        · {manage ? "Select a code to edit" : "Read only"}
         <span className="ml-auto">{notice}</span>
       </footer>
       {dialog && (

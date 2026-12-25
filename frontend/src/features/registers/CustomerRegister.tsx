@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/ui/Spinner";
 import { confirmAction } from "../../components/ui/confirmAction";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -109,7 +110,7 @@ export default function Customers() {
           <option>All</option>
         </select>
         <span role="status">
-          {query.isPending ? "Loading customers…" : notice}
+          {query.isPending ? <Spinner label="Loading customers" /> : notice}
         </span>
       </header>
       {(query.error || change.error) && (

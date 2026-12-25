@@ -127,8 +127,16 @@ export function permitted(order: Order, actor: Actor | User, action: Action) {
     approver =
       has(actor, "orders.approve.department") &&
       (typeof actor === "string" ||
-        (actor.approvalDepartments?.some((d) => d.name === order.department) ??
-          order.department === actor.department.name));
+        (actor.generalApprovers?.length
+          ? actor.generalApprovers.includes(actor.username) &&
+            (action === "Return for Correction" ||
+              !order.requestedApproverId ||
+              actor.id === order.requestedApproverId)
+          : !order.requestedApproverId &&
+            (actor.approvalDepartments?.some(
+              (d) => d.name === order.department,
+            ) ??
+              order.department === actor.department.name)));
   const received = order.lines.some((l) => l.received > 0);
   switch (action) {
     case "Submit for Approval":

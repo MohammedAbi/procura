@@ -59,6 +59,7 @@ model User {
   supplierDecisions  Supplier[]                     @relation("supplierDecision")
   orders             PurchaseOrder[]                @relation("owner")
   updates            PurchaseOrder[]                @relation("editor")
+  requestedReviews PurchaseOrder[] @relation("requestedApprover")
   approvals          PurchaseOrder[]                @relation("approver")
   receipts           PurchaseOrderReceipt[]
   reversals          PurchaseOrderReceiptReversal[]
@@ -131,6 +132,8 @@ model Session {
 }
 
 model AuditLog {
+  quotationNumber String? @db.VarChar(24)
+  @@index([quotationNumber, createdAt])
   shipmentId Int?
   shipment   Shipment? @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
   orderId   Int?
@@ -340,6 +343,8 @@ model PurchaseOrder {
   creator             User                        @relation("owner", fields: [creatorId], references: [id], onDelete: Restrict)
   updatedById         Int
   updatedBy           User                        @relation("editor", fields: [updatedById], references: [id], onDelete: Restrict)
+  requestedApproverId Int?
+  requestedApprover User? @relation("requestedApprover",fields:[requestedApproverId],references:[id],onDelete:Restrict)
   approverId          Int?
   approver            User?                       @relation("approver", fields: [approverId], references: [id], onDelete: Restrict)
   approvedAt          DateTime?
@@ -366,6 +371,7 @@ model PurchaseOrder {
   jobs                PurchaseOrderJobReference[]
   history             AuditLog[]
 
+  @@index([requestedApproverId,status])
   @@index([customerQuotationId])
   @@index([costCentreId])
   @@index([status, sequence])

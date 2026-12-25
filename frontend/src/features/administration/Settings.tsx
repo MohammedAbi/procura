@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/ui/Spinner";
 import { confirmAction } from "../../components/ui/confirmAction";
 import { useEffect, useState, useRef } from "react";
 import { useMutation } from "@tanstack/react-query";
@@ -26,7 +27,11 @@ export function SettingsPage({
 }) {
   const query = useSettings(section);
   if (!query.data)
-    return <p role="status">{query.error?.message ?? "Loading settings…"}</p>;
+    return query.error ? (
+      <p role="alert">{query.error.message}</p>
+    ) : (
+      <Spinner placement="center" label="Loading settings" />
+    );
   return <Editor key={section} section={section} record={query.data} />;
 }
 function Editor({
@@ -115,15 +120,17 @@ function Editor({
         <header className="bar">
           <h1>{title}</h1>
           <span className="ml-auto text-support" role="status">
-            {!manage
-              ? "Read only"
-              : save.isPending
-                ? "Saving…"
-                : draft
-                  ? "Unsaved changes"
-                  : save.isSuccess
-                    ? "Settings saved"
-                    : ""}
+            {!manage ? (
+              "Read only"
+            ) : save.isPending ? (
+              <Spinner label="Saving" />
+            ) : draft ? (
+              "Unsaved changes"
+            ) : save.isSuccess ? (
+              "Settings saved"
+            ) : (
+              ""
+            )}
           </span>
           {manage && (
             <>

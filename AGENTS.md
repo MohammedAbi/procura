@@ -2,16 +2,18 @@
 
 ## Internal Procurement, Customer Quotations and Shipment Management
 
-Version: 1.3
+Version: 1.4
 Application type: Fullstack Enterprise Web Application
 Architecture: Modular Monolith
 Development approach: Incremental, feature-based development
 
 ---
 
-## Current implementation through Phase 12.2D
+## Current implementation through the Phase 13 functional review
 
-Phase 12.2A–D is implemented and tested locally. Resume with 12.2E before Phase 13 (Quality Assurance). Keep the application in development mode until deployment review.
+Phase 12.2A–H and the local Phase 13 functional and permissions review are complete.
+Next is release readiness and deployment review. Keep the application in development
+mode. Do not enable production uploads, external email or deployment as part of QA.
 
 The following decisions supersede conflicting requirements in the original
 specification and roadmap.
@@ -1762,7 +1764,8 @@ when a receipt reversal creates remaining quantities.
 - Unit prices cannot be negative.
 - Discounts must be between 0 and 100.
 - Users cannot approve their own orders. Block submission without another eligible approver.
-- Active department policies replace default department approvers. Primary and alternate can act immediately. Delegation ends after the selected Oslo date.
+- With PO_GENERAL_APPROVERS configured, three existing active approvers cover all departments. A blank selection allows any one eligible reviewer. A named assignment restricts approval to that reviewer. All eligible general approvers except the creator can return a pending order with a reason. Keep the actual approver separate. Never allow self-approval.
+- In department mode, active department policies replace default department approvers. Primary and alternate can act immediately. Delegation ends after the selected Oslo date.
 - Approval requires appropriate authorization.
 - Pending orders are locked for normal editing.
 - Approved orders are locked for normal editing.
@@ -3244,41 +3247,50 @@ local test database for benchmarks. Keep authorization and financial checks live
 - [x] B. Reduce repeated database work without caching permissions between requests.
 - [x] C. Reduce lookup work on workspace load and refresh.
 - [x] D. Check query plans and add targeted indexes where justified.
-- [ ] E. Reduce list response sizes.
-- [ ] F. Tune frontend caching and background refresh.
-- [ ] G. Optimize audit searches.
-- [ ] H. Add performance monitoring and run representative load tests.
+- [x] E. Reduce list response sizes.
+- [x] F. Tune frontend caching and background refresh.
+- [x] G. Optimize audit searches.
+- [x] H. Add performance monitoring and run representative load tests.
 
-### Resume at 12.2E
+### Phase 12.2 checkpoint
 
-A–D passed both builds, unit tests, MySQL integration tests and targeted browser checks.
-The workspace index migration is applied to local development and test databases.
-Keep the frontend and API together. Quotation lists return 25 current summaries
-per page and GET /quotations/{id} returns one authorized revision with revision links.
-Use the Oslo calendar for expiration. Recheck permissions on every request.
+Deploy the API and frontend together. The audit migration is applied to local
+development and test databases. It indexes quotation numbers and preserves the
+original audit details. Use authorized detail requests for individual documents.
+Preserve Oslo quotation expiry, revision access, live permission checks, manual
+refresh and clearing protected caches on logout.
 
-E is partially implemented for quotations. Inspect shipment and PO list payloads
-next, especially embedded histories and large fields. Keep selected details,
-workflow actions, revision access and deep links intact. C defers quotation and
-shipment lookups until editing. Large editor directories still need bounded
-search as data grows. F should preserve explicit refresh and clear user data on logout.
-G should measure QT number searches over JSON audit details before changing storage.
-H should compare representative workloads on isolated data, including 10,000 POs,
-10,000 quotations, 5,000 shipments, 100,000 audit events and 20 concurrent users.
-The initial warm sequential timings in README are not a load test. Check the
-shipment query plan again at scale since MySQL did not consistently select the new index.
-Update this checkpoint when pausing or completing a batch.
+See README for the isolated 20-session benchmark and its limits. During QA,
+check larger editor directories and PO sorts that still fetch multiple pages.
+The sampled shipment query used the primary index. Recheck plans as data grows.
 
 ## Phase 13 – Quality Assurance
 
-- Unit tests.
-- Integration tests.
-- End-to-end tests.
-- Accessibility testing.
-- Performance optimization.
-- Security review.
-- Technical documentation.
-- Deployment preparation.
+### Local review completed 26 December 2026
+
+- Both production builds, TypeScript checks, 42 backend and 49 frontend unit
+  tests, isolated MySQL integration, ESLint and dependency audits passed.
+  Two React Compiler warnings remain for TanStack Table.
+- Preserve the concurrent approval regression test. Only one review of the
+  same version may succeed. One approval event must identify the actual reviewer.
+  Recheck live grants even when a username remains in the general reviewer list.
+- Preserve line rounding, separate reverse VAT, rate snapshots and separate
+  receipt reversals. A delivered shipment must never receive PO lines or
+  change an accepted customer quotation.
+- Use explicit external document fields. Internal comments, internal job
+  numbers, recharge links and shipment costs stay out of external outputs.
+  User-entered supplier and customer text requires human review.
+- Clear protected queries on logout, expiry and changes of identity or access.
+  Keep accessible status labels on the shared spinner and respect reduced motion.
+- Chromium smoke checks covered linked navigation, cache refresh, keyboard
+  entry and Escape, dialog bounds at four desktop sizes, and sign-out.
+
+### Remaining release checks
+
+Review deployment configuration, backup restoration and migration rollback
+in staging. Keep production upload restrictions until scanner integration
+is validated. Complete cross-browser, screen-reader and zoom checks before
+claiming accessibility conformance. See README for the local verification scope.
 
 ---
 

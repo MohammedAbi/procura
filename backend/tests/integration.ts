@@ -4,6 +4,7 @@ import sharp from "sharp";
 import {
   checkCustomers,
   checkOrders,
+  checkGeneralApprovals,
   checkLinkedWorkflows,
   checkRates,
 } from "./orders.integration.js";
@@ -227,7 +228,7 @@ try {
   const shipmentDb = database(config.DATABASE_URL);
   const shipments = createApp(config, shipmentDb);
   try {
-    await checkShipments(shipments.app, origin, password);
+    await checkShipments(shipments.app, shipmentDb, origin, password);
   } finally {
     await shipments.store.shutdown();
   }
@@ -255,6 +256,15 @@ try {
       await checkLinkedWorkflows(linked.app, linkedDb, origin, password, data);
     } finally {
       await linked.store.shutdown();
+    }
+    const pooled = createApp(
+      { ...config, PO_GENERAL_APPROVERS: ["DEMO02", "DEMO04", "DEMO03"] },
+      database(config.DATABASE_URL),
+    );
+    try {
+      await checkGeneralApprovals(pooled.app, orderDb, origin, password, data);
+    } finally {
+      await pooled.store.shutdown();
     }
     const rateDb = database(config.DATABASE_URL);
     const rates = createApp(config, rateDb);

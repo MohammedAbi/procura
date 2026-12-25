@@ -67,6 +67,11 @@ export function Summary({ order: o }: { order?: Order }) {
     "Internal LIMS Job Numbers": o.job,
     "Internal Justification": o.justification,
     "Created By": o.creator,
+    ...(o.requestedApprover ||
+    (user.generalApprovers?.length &&
+      ["DRAFT", "PENDING_APPROVAL"].includes(o.status))
+      ? { "Requested Approver": o.requestedApprover || "Any general approver" }
+      : {}),
     "Approved By": o.approver,
     "Approval Date": date(o.approval),
     ...(o.cancellation ? { Cancellation: o.cancellation } : {}),

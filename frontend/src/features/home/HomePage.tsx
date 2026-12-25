@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/ui/Spinner";
 import { accessMessage } from "../../app/config/navigation";
 import { useSession } from "../../app/providers/session";
 import {
@@ -75,7 +76,7 @@ export function HomePage() {
               </>
             ) : (
               <span role="status">
-                {query.error?.message ?? "Loading company…"}
+                {query.error?.message ?? <Spinner label="Loading company" />}
               </span>
             )}
           </div>

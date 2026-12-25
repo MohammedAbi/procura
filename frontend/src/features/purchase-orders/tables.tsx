@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/ui/Spinner";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
   flexRender,
@@ -47,6 +48,7 @@ export function Lines({
   );
 }
 export function DataTable<T extends RowData>({
+  loading,
   table,
   label,
   selectionLabel,
@@ -55,6 +57,7 @@ export function DataTable<T extends RowData>({
   open,
 }: {
   table: Table<T>;
+  loading?: boolean;
   label: string;
   selectionLabel?: (line: T) => string;
   selected?: string;
@@ -218,10 +221,14 @@ export function DataTable<T extends RowData>({
           ))}
         </tbody>
       </table>
-      {!rows.length && (
-        <p className="p-3 text-secondary" role="status">
-          {select ? "No matching purchase orders." : "No order lines."}
-        </p>
+      {loading ? (
+        <Spinner placement="table" label="Loading purchase orders" />
+      ) : (
+        !rows.length && (
+          <p className="p-3 text-secondary" role="status">
+            {select ? "No matching purchase orders." : "No order lines."}
+          </p>
+        )
       )}
     </div>
   );

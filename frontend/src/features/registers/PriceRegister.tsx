@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/ui/Spinner";
 import { confirmAction } from "../../components/ui/confirmAction";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
@@ -207,8 +208,12 @@ export default function PriceRegister() {
         )}
       </div>
       <footer className="bar" role="status">
-        {query.isFetching ? "Loading…" : rows.length + " prices"} ·{" "}
-        {manage ? "Select a unit price to revise it" : "Read only"}
+        {query.isFetching ? (
+          <Spinner label="Loading" />
+        ) : (
+          rows.length + " prices"
+        )}{" "}
+        · {manage ? "Select a unit price to revise it" : "Read only"}
         <span className="ml-auto">{notice}</span>
       </footer>
       {editor && (
