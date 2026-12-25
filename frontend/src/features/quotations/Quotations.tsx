@@ -1,3 +1,4 @@
+import { decimalText } from "../../utils/decimal";
 import { encodePdf } from "../../utils/encodePdf";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -66,7 +67,7 @@ function Workspace() {
   const today = new Intl.DateTimeFormat("sv-SE", {
     timeZone: "Europe/Oslo",
   }).format(new Date());
-  const [term, search] = useState("");
+  const [term, search] = useState(params.get("search") ?? "");
   const [selected, select] = useState<number>();
   const [dialog, open] = useState<{ source?: Quote; copy: boolean }>();
   const [notice, notify] = useState("");
@@ -433,7 +434,11 @@ function Workspace() {
                           key={k}
                           style={{ textAlign: max ? "left" : "right" }}
                         >
-                          {k === "price" ? money(l.price) : l[k]}
+                          {k === "price"
+                            ? money(l.price)
+                            : max
+                              ? l[k]
+                              : decimalText(l[k])}
                         </td>
                       ))}
                       <td style={{ textAlign: "right" }}>{money(amount(l))}</td>

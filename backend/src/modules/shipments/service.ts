@@ -38,6 +38,15 @@ async function validateLinks(
   );
   if (d.orderId)
     check(
+      (
+        await tx.$queryRaw<
+          { id: number }[]
+        >`SELECT id FROM PurchaseOrder WHERE id=${d.orderId} AND status IN ('APPROVED','RECEIVED') FOR UPDATE`
+      ).length,
+      "Choose an accessible approved or received purchase order.",
+    );
+  if (d.orderId)
+    check(
       await tx.purchaseOrder.count({
         where: { id: d.orderId, ...availableOrders(actor) },
       }),

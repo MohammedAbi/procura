@@ -82,6 +82,10 @@ export async function transition(
       "Only your own draft can be sent.",
     );
     check(
+      q.lines.every((l) => l.quantity.isInteger() && l.quantity.gt(0)),
+      "Use positive whole quantities.",
+    );
+    check(
       q.email && q.lines.length && q.description,
       "Enter a customer email, description and at least one line.",
     );

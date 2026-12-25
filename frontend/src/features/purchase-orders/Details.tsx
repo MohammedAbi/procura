@@ -1,9 +1,14 @@
+import { SupportingFiles } from "./SupportingFiles";
+import { Link } from "react-router";
+import { useSession } from "../../app/providers/session";
+import { decimalText } from "../../utils/decimal";
 import { confirmDisclosure } from "./supplierReview";
 import { pdfUrl } from "./api";
 import { formatRate } from "../registers/exchangeRates";
 import { QuotationFiles } from "./QuotationFiles";
 import { date, money, type Order, type OrderPdf } from "./orders";
 export function Summary({ order: o }: { order?: Order }) {
+  const { user } = useSession();
   if (!o) return <p className="p-3">No order selected.</p>;
   const values = {
     "Order Number": o.reference,
@@ -16,20 +21,20 @@ export function Summary({ order: o }: { order?: Order }) {
               (l) =>
                 l.number +
                 ". " +
-                l.received +
+                decimalText(l.received) +
                 " of " +
-                l.quantity +
+                decimalText(l.quantity) +
                 " received",
             )
             .join(" · "),
         }
       : {}),
     Supplier: o.supplier,
-    "Supplier Contact Reference": o.supplierRef,
+    "Supplier Reference": o.supplierRef,
     "Our Contact Person": o.ourReference,
-    "LIMS Number (supplier)": o.supplierLimsNumber,
-    "Supplier Quote No.": o.quotationReference,
-    "Supplier Quote Date": date(o.quotationDate),
+    "Supplier-visible LIMS Number": o.supplierLimsNumber,
+    "Supplier Quotation Number": o.quotationReference,
+    "Supplier Quotation Date": date(o.quotationDate),
     ...(o.rechargeable
       ? { Customer: o.customer, "Customer Reference": o.customerReference }
       : {}),
@@ -42,7 +47,7 @@ export function Summary({ order: o }: { order?: Order }) {
         }
       : {}),
     "Document Language": o.english ? "English" : "Norwegian",
-    "Contact Person": o.contact,
+    "Supplier Contact Person": o.contact,
     "Expected Delivery Date": date(o.delivery),
     Department: o.department,
     "Cost Centre": o.centre,
@@ -59,7 +64,7 @@ export function Summary({ order: o }: { order?: Order }) {
       : "Missing",
     "NOK excl. VAT": o.nok === null ? "—" : money.format(o.nok),
     Description: o.description,
-    "LIMS Job Numbers": o.job,
+    "Internal LIMS Job Numbers": o.job,
     "Internal Justification": o.justification,
     "Created By": o.creator,
     "Approved By": o.approver,
@@ -74,9 +79,50 @@ export function Summary({ order: o }: { order?: Order }) {
           key={label}
         >
           <dt className="font-semibold">{label}</dt>
-          <dd>{value || "—"}</dd>
+          <dd>
+            {label === "Accepted Customer Quotation" &&
+            o.customerQuotation &&
+            user.permissions.includes("quotations.manage") ? (
+              <Link
+                className="underline"
+                to={
+                  "/quotations?status=ACCEPTED&search=" +
+                  o.customerQuotation.number
+                }
+              >
+                {value}
+              </Link>
+            ) : (
+              value || "—"
+            )}
+          </dd>
         </div>
       ))}
+      {user.permissions.includes("shipments.manage") && (
+        <div className="border-t border-line mt-2 pt-2">
+          <dt className="font-semibold">Related Shipments</dt>
+          <dd>
+            {o.shipments?.map((s) => (
+              <Link
+                key={s.number}
+                className="block underline"
+                to={"/shipments?status=" + s.status + "&search=" + s.number}
+              >
+                {s.number} · {s.purpose} · {s.status.toLowerCase()}
+              </Link>
+            ))}
+            {!o.shipments?.length && <p>No visible shipments.</p>}
+            {["APPROVED", "RECEIVED"].includes(o.status) && (
+              <Link
+                className="inline-flex items-center mt-1 px-2 h-button border border-strong rounded-panel bg-toolbar"
+                to={"/shipments?newFrom=" + o.id}
+              >
+                Create Shipment
+              </Link>
+            )}
+          </dd>
+        </div>
+      )}
     </dl>
   );
 }
@@ -128,8 +174,11 @@ export function Attachments({
               <a
                 className="underline"
                 href={pdfUrl(order.id, file.id) + "?download=1"}
-                onClick={(event) => {
-                  if (!confirmDisclosure(order)) event.preventDefault();
+                onClick={async (event) => {
+                  event.preventDefault();
+                  const url = event.currentTarget.href;
+                  if (await confirmDisclosure(order))
+                    window.location.assign(url);
                 }}
               >
                 Download
@@ -137,6 +186,7 @@ export function Attachments({
             </div>
           </div>
         ))}
+        {order && <SupportingFiles key={order.id} order={order} />}
         {order ? <QuotationFiles order={order} /> : "No order selected."}
       </div>
     </>

@@ -6,6 +6,7 @@ export const client = new QueryClient({
   },
 });
 export interface User {
+  approvalDepartments?: { id: number; name: string }[];
   id: number;
   username: string;
   displayName: string;

@@ -4,7 +4,7 @@ Procura is an internal application for laboratory and technical service teams to
 
 ## Project status
 
-Phase 12 is implemented and tested locally. The next phase is **Phase 13 — Quality Assurance**, covering regression tests, keyboard accessibility, performance, security and deployment preparation. This is a development build. Email stays local and production PDF uploads remain disabled pending malware scanning.
+Phase 12.1 is implemented and tested locally. The next phase is **Phase 13 — Quality Assurance**, covering regression tests, keyboard accessibility, performance, security and deployment preparation. This is a development build. Email stays local and production PDF uploads remain disabled pending malware scanning.
 
 For a new installation, follow [Backend installation](#backend-installation) and [Frontend installation](#frontend-installation). See [AGENTS.md](AGENTS.md) for the current scope and [OpenAPI](docs/openapi.yaml) for the API contract.
 
@@ -15,9 +15,19 @@ For a new installation, follow [Backend installation](#backend-installation) and
 | Purchase Orders | DEMO01 → DEMO02 → DEMO03 | Submit a draft, approve with a different user, then review the PDF and save a local email preview. |
 | Quotations | DEMO07 | Create a draft, preview the PDF, record it as sent and register customer acceptance. |
 | Shipments | DEMO08 | Register outgoing samples, mark ready, preview labels and reopen the archived packing list after dispatch. |
-| Administration | DEMO10 | Review document templates and search audit history by PO number. |
+| Administration | DEMO10 | Review document templates and search audit history by PO, QT or SH number. |
 
 Demo passwords come from the local seed configuration. Record numbers vary by database. A customer quotation can be linked to a rechargeable purchase order after acceptance. Shipments can be created independently.
+
+## Phase 12.1 — Connected workflows
+
+For an existing development installation, run `npm run migrate` and `npm run generate` in `backend` and restart the API. Leave existing users and records in place.
+
+1. Open **Administration → Departments → PO Approvers**. Review departments without coverage. Choose an eligible primary and optionally an alternate or a delegate with an inclusive Oslo end date. Active assignments replace the default department approvers. Submission requires an approver other than the creator.
+2. Open an accepted customer quotation in **Quotations**. In **Purchase Orders → New Order**, enable **Recharge to Customer** and select that revision. Enter supplier prices separately. Save, submit and have another eligible user approve. Follow the linked numbers with an account authorized for the destination.
+3. Select the approved PO and open **Supporting Documents** in Attachments. Upload a test PDF under the appropriate category. Supporting documents stay internal. Check **View History** after upload or removal.
+4. As Logistics, select an approved or received PO and click **Create Shipment**. Check the prefilled recipient, choose **External Analysis** and save a draft. Follow its PO link back. Draft, ready and shipped records prevent PO cancellation. Use **New Shipment** for independent deliveries.
+5. Open **Administration → Audit Log** and search by PO, QT or SH number. Dates use Oslo time and department refers to the actor’s current department. Use **Help** inside a module for its walkthrough.
 
 ## Phase 12 — Documents and communication
 
@@ -141,6 +151,8 @@ New purchases and copies use the current Oslo monthly rate when first saved. Exi
 ## Phase 9.4B — Manual purchase orders and supplier quotations
 
 Open Purchase Orders → New Order. Select a supplier, department and product category. Enter an order description and, if available, the supplier quotation reference and date. Check Document Language for the supplier. Keep internal notes in Justification.
+
+Use positive whole numbers for PO and quotation quantities, receipts, reversals and shipment item counts. Prices, discounts, weights and dimensions accept decimal commas or points.
 
 Use Add Line for each item or service. Enter a description, quantity, unit and unit price. Supplier item numbers and discounts are optional. For example, three analyses at NOK 500 with a 10% discount total NOK 1 350,00. The API recalculates totals in the order currency and NOK. Review prices if you change currency. See the monthly register for applicable rates.
 
@@ -266,11 +278,17 @@ In a purchase order, enter an active company name, supplier number or organizati
 
 Run `npm run migrate` in backend before starting an existing installation. Local demo installations can use `npm run seed` to fill missing fictional contact defaults. Use the corresponding test commands for the isolated test database.
 
+## Reviewing the audit log
+
+Open **Administration → Audit Log** with `audit.read`. Enter a PO, QT or SH number and press **Search**. For purchase orders, `13` and `PO00013` are equivalent. Combine filters to narrow the results. Both date boundaries include the full day in Oslo. **Clear** removes the filters.
+
+- Events appear newest first. Click **Date and time (Oslo)** for oldest first to follow a workflow from the beginning. Sorting covers all matching pages and returns you to page one. Bookmark the URL to keep the filters and sort order.
+- Each row shows local time down to the second, for example `25.12.2026 21:45:32`. Bold dates mark the start of a page or a new day.
+- Select **+** to inspect the event ID, action code, precise UTC timestamp and status code when available. Select **−** to collapse it. Opening another event closes the previous one.
+
 ## Administrator purchase order access
 
-In **Administration → Audit Log**, enter a purchase order number such as `PO00013` or `13` and press Enter. The search covers all pages and the filtered URL can be bookmarked. Choose **Clear** to restore all events.
-
-Administrators (DEMO10) have `orders.read.all`. Select the current status and clear **My Orders** to inspect orders across departments. Under **My New**, check **Include other drafts** to see other users’ drafts. Open **Order history** to review receipts and reversals. The attachments panel exposes existing supplier files and saved PDFs. For orders visible only through this permission, Print and Preview use the latest saved PDF and are unavailable until one exists.
+Administrators (DEMO10) have `orders.read.all`. Select the current status and clear **My Orders** to inspect orders across departments. Under **My New**, check **Include other drafts** to see other users’ drafts. Open **View History** to review receipts and reversals. The attachments panel exposes existing supplier files and saved PDFs. For orders visible only through this permission, Print and Preview use the latest saved PDF and are unavailable until one exists.
 
 The permission grants no editing, copying, document generation, approval, cancellation, receiving or reversal rights. Existing rights on personal orders and independently assigned business roles still apply.
 

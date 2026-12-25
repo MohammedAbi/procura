@@ -1,3 +1,4 @@
+import { decimalText } from "../../utils/decimal";
 import { date, type Order } from "./orders";
 function time(value: string) {
   return new Date(value).toLocaleString("nb-NO", {
@@ -9,7 +10,7 @@ function time(value: string) {
 export function History({ order }: { order: Order }) {
   return (
     <details className="shrink-0 border-b border-line">
-      <summary>Order history</summary>
+      <summary>View History · Purchase Order</summary>
       <div className="max-h-32 overflow-auto px-2 text-support">
         {!order.history?.length && !order.movements?.length && (
           <p>No recorded actions.</p>
@@ -30,12 +31,12 @@ export function History({ order }: { order: Order }) {
             ·{" "}
             {m.reverses
               ? "Reversed " +
-                m.quantity +
+                decimalText(m.quantity) +
                 " from #" +
                 ((order.movements?.findIndex((r) => r.id === m.reverses) ??
                   -1) +
                   1)
-              : "Received " + m.quantity}{" "}
+              : "Received " + decimalText(m.quantity)}{" "}
             {m.comment}
           </p>
         ))}

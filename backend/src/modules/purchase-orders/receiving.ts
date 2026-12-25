@@ -43,6 +43,7 @@ export async function receive(
     const qty = new D(quantity);
     check(
       !line.cancelled &&
+        qty.isInteger() &&
         qty.gt(0) &&
         qty.lte(line.quantity.minus(line.received)),
       "Quantity exceeds the outstanding balance or line is cancelled.",
@@ -99,7 +100,10 @@ export async function reverse(
     );
     const qty = new D(quantity);
     check(
-      qty.gt(0) && qty.lte(available) && qty.lte(line.received),
+      qty.isInteger() &&
+        qty.gt(0) &&
+        qty.lte(available) &&
+        qty.lte(line.received),
       "Reversal exceeds the original receipt balance.",
     );
     await tx.purchaseOrderReceiptReversal.create({

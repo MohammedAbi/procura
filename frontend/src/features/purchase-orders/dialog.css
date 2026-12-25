@@ -120,7 +120,7 @@ body:has(.order-dialog[open]) {
     height: 30px;
     padding: 0 4px;
   }
-  td input[type="number"] {
+  td input[inputmode="decimal"] {
     text-align: right;
   }
   td.item-description textarea {

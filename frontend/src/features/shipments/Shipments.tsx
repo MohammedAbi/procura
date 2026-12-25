@@ -1,5 +1,6 @@
+import { decimalText } from "../../utils/decimal";
 import { useState } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Plus,
@@ -57,7 +58,7 @@ function Workspace({ userId }: { userId: number }) {
   const status =
     (Object.keys(statuses).find((k) => k === params.get("status")) as
       Status | undefined) ?? "DRAFT";
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(params.get("search") ?? "");
   const page = Math.max(
     1,
     Math.min(100000, Number.parseInt(params.get("page") ?? "1", 10) || 1),
@@ -66,7 +67,10 @@ function Workspace({ userId }: { userId: number }) {
     navigate({ status, page: String(page) });
   }
   const [selected, select] = useState<number>();
-  const [editor, edit] = useState<Editor>();
+  const fromOrder = Number(params.get("newFrom")) || undefined;
+  const [editor, edit] = useState<Editor | undefined>(
+    fromOrder ? { fromOrder } : undefined,
+  );
   const [task, decide] = useState<Task>();
   const [pdf, preview] = useState<{
     language: "en" | "nb";
@@ -103,9 +107,15 @@ function Workspace({ userId }: { userId: number }) {
   async function saved(s?: Shipment) {
     edit(undefined);
     decide(undefined);
-    if (!s) return;
+    if (!s) {
+      if (fromOrder) navigate({ status }, { replace: true });
+      return;
+    }
     setSearch("");
-    navigate({ status: s.status, page: String(s.page ?? 1) });
+    navigate(
+      { status: s.status, page: String(s.page ?? 1) },
+      { replace: !!fromOrder },
+    );
     select(s.id);
     notify(s.number + " · " + statuses[s.status]);
 
@@ -360,7 +370,24 @@ function Workspace({ userId }: { userId: number }) {
                 </button>
               )}
               <span className="wrap-anywhere">
-                {row.lims && "LIMS · " + row.lims} {row.order?.orderNumber}
+                {row.lims && "LIMS · " + row.lims}{" "}
+                {row.order &&
+                  (["APPROVED", "RECEIVED"].includes(row.order.status) ? (
+                    <Link
+                      className="underline"
+                      to={
+                        "/purchase-orders?status=" +
+                        row.order.status +
+                        "&reference=" +
+                        row.order.orderNumber
+                      }
+                    >
+                      {row.order.orderNumber}
+                    </Link>
+                  ) : (
+                    row.order.orderNumber
+                  ))}{" "}
+                · {row.purpose}
               </span>
               <span className="ml-auto">
                 {row.overdue && "Overdue · "}
@@ -399,10 +426,14 @@ function Workspace({ userId }: { userId: number }) {
                           <td>{p.quantity}</td>
                           <td>
                             {[p.length, p.width, p.height]
-                              .map((x) => x || "—")
+                              .map((x) => (x ? decimalText(x) : "—"))
                               .join(" × ")}
                           </td>
-                          <td>{p.weight ? p.weight + " " + p.unit : "—"}</td>
+                          <td>
+                            {p.weight
+                              ? decimalText(p.weight) + " " + p.unit
+                              : "—"}
+                          </td>
                           <td>{p.reference}</td>
                         </tr>
                       ))}
@@ -476,25 +507,40 @@ function Workspace({ userId }: { userId: number }) {
                 ) : (
                   <p>No attachments.</p>
                 )}
-                <h2 className="mt-3">Shipment History</h2>
-                {row.history.map((h, i) => (
-                  <p key={i}>
-                    {stamp(h.createdAt)} · {h.actor?.username} ·{" "}
-                    {events[h.action.slice(9)]}
-                  </p>
-                ))}
+                <details className="mt-3">
+                  <summary className="cursor-pointer font-semibold">
+                    View History · Shipment
+                  </summary>
+                  {row.history.map((h, i) => (
+                    <p key={i}>
+                      {stamp(h.createdAt)} · {h.actor?.username} ·{" "}
+                      {events[h.action.slice(9)]}
+                    </p>
+                  ))}
+                </details>
               </aside>
             </div>
           </>
         )}
       </section>
-      {editor && options.data && profile.data && (
-        <ShipmentDialog
-          {...editor}
-          options={options.data}
-          company={profile.data.value}
-          close={saved}
-        />
+      {editor?.fromOrder &&
+      options.data &&
+      !options.data.orders.some((o) => o.id === editor.fromOrder) ? (
+        <p role="alert">
+          Order unavailable. Select an approved or received order.{" "}
+          <button onClick={() => saved()}>Dismiss</button>
+        </p>
+      ) : (
+        editor &&
+        options.data &&
+        profile.data && (
+          <ShipmentDialog
+            {...editor}
+            options={options.data}
+            company={profile.data.value}
+            close={saved}
+          />
+        )
       )}
       {task && <Decision {...task} close={saved} />}
       {pdf && (

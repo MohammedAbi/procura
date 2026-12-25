@@ -2,16 +2,16 @@
 
 ## Internal Procurement, Customer Quotations and Shipment Management
 
-Version: 1.1
+Version: 1.2
 Application type: Fullstack Enterprise Web Application
 Architecture: Modular Monolith
 Development approach: Incremental, feature-based development
 
 ---
 
-## Current implementation through Phase 12
+## Current implementation through Phase 12.1
 
-Phase 12 is implemented and reviewed locally. Phase 13 (Quality Assurance)
+Phase 12.1 is implemented and tested locally. Phase 13 (Quality Assurance)
 is next. Keep the application in development mode until deployment review.
 
 The following decisions supersede conflicting requirements in the original
@@ -47,7 +47,7 @@ companies.
 
 The application will manage internal purchase orders,
 supplier information, customer quotations, shipments,
-products, price lists and approval workflows.
+manual line items and approval workflows.
 
 The application consists of three main business modules:
 
@@ -386,7 +386,7 @@ Optimize for:
 - 1920 x 1080
 - 2560 x 1440
 
-Use the full available browser width and height.
+Use the full available browser width and height for workspaces. Keep the launcher compact at the top with secondary actions at the bottom.
 
 Avoid unnecessary document-level scrolling.
 
@@ -430,7 +430,6 @@ Main navigation:
 - Purchase Orders
 - Quotations
 - Shipments
-- Registers
 - Administration
 - Help
 
@@ -529,7 +528,6 @@ Do not display:
 Provide secondary actions:
 
 - About
-- Product List
 - User Manual
 - Sign Out
 
@@ -598,8 +596,6 @@ Menu items:
 
 - Print Purchase Order
 - Preview PDF
-- Print Shipping Label
-- Print Packing List
 
 ## Options
 
@@ -635,7 +631,7 @@ Display the following actions from left to right:
 - Show Details
 - Hide Details
 - Print
-- Send Email
+- Preview Email
 
 Use monochrome Lucide icons with short text labels.
 
@@ -1544,7 +1540,6 @@ Include the following checkboxes:
 - Recharge to Customer
 - Ordered Before Approval
 - Recurring Order
-- English Recipient
 - Investment (Requires CAR)
 - Direct Print
 
@@ -1573,9 +1568,7 @@ Display:
 Do not automatically submit future purchase orders
 without explicit authorization.
 
-When English Recipient is selected:
-
-Generate external documents in English.
+Use Document Language to select English or Norwegian Bokmål templates.
 
 When Investment is selected:
 
@@ -1587,8 +1580,7 @@ Open the browser print dialog after document generation.
 
 Additional actions:
 
-- Shipping Label
-- Package Definition
+- Create Shipment for authorized logistics users. Print labels and packing lists in Shipments.
 
 ---
 
@@ -1604,8 +1596,6 @@ Include:
 - Delete Line
 - Delete All
 - Add Line
-- Search Price List
-- View Product List
 - Duplicate Line
 
 Display the total purchase order value on the
@@ -1633,16 +1623,11 @@ Support:
 - Multiple row selection
 - Keyboard navigation
 - Tab navigation
-- Product lookup
 - Manual product descriptions
 
-Selecting a product from a price list must populate:
-
-- Product code
-- Product description
-- Unit
-- Purchase price
-- Currency
+Enter item number, description, whole quantity, unit and unit price manually.
+Use whole units for receipts, reversals, quotation quantities and shipment counts.
+Keep decimals for money, weights, dimensions, discounts and exchange rates.
 
 Allow authorized manual price adjustments.
 
@@ -1777,7 +1762,8 @@ when a receipt reversal creates remaining quantities.
 - Purchase quantities must be greater than zero.
 - Unit prices cannot be negative.
 - Discounts must be between 0 and 100.
-- Users cannot approve their own orders.
+- Users cannot approve their own orders. Block submission without another eligible approver.
+- Active department policies replace default department approvers. Primary and alternate can act immediately. Delegation ends after the selected Oslo date.
 - Approval requires appropriate authorization.
 - Pending orders are locked for normal editing.
 - Approved orders are locked for normal editing.
@@ -1861,7 +1847,7 @@ Use neutral navigation buttons in this module.
 - Register Rejection
 - Cancel
 - Print
-- Send Email
+- Preview Email
 
 ## Quotation Table
 
@@ -1923,7 +1909,6 @@ Example laboratory services:
 
 - Create quotations.
 - Edit draft quotations.
-- Search customer price lists.
 - Add manual quotation lines.
 - Calculate prices and discounts.
 - Generate professional quotation PDFs.
@@ -1954,7 +1939,7 @@ Use neutral navigation buttons in this module.
 ## Status Navigation
 
 - My New
-- Preparing
+- Ready to Ship
 - Shipped
 - Delivered
 - Cancelled
@@ -2051,7 +2036,7 @@ no carrier integration is configured.
 
 # 30. MASTER DATA MANAGEMENT
 
-Route: /registers
+Open master data in Administration. The legacy /registers route redirects.
 
 Create a shared master data management module.
 
@@ -2060,10 +2045,6 @@ Include:
 - Suppliers
 - Customers
 - Contacts
-- Products
-- Services
-- Purchase Prices
-- Sales Prices
 - Product Categories
 - Departments
 - Cost Centres
@@ -2115,7 +2096,7 @@ Supplier fields:
 
 Support multiple contacts per supplier.
 
-Support supplier-specific products and price lists.
+Store supplier offers on individual purchase orders.
 
 ---
 
@@ -2147,51 +2128,10 @@ Prepare for future financial system and LIMS integration.
 
 ---
 
-# 33. PRODUCT AND PRICE LIST MANAGEMENT
+# 33. HISTORICAL CATALOGUE
 
-Product fields:
-
-- Internal ID
-- Product Code
-- Product Name
-- Description
-- Product Type
-- Product Category
-- Unit
-- Analysis Method
-- Active
-
-Product types:
-
-- PRODUCT
-- SERVICE
-- LABORATORY_ANALYSIS
-- SHIPPING
-- OTHER
-
-Supplier prices:
-
-- Supplier
-- Product
-- Supplier Product Code
-- Purchase Price
-- Currency
-- Valid From
-- Valid Until
-
-Customer prices:
-
-- Customer or Standard Price List
-- Product
-- Sales Price
-- Currency
-- Valid From
-- Valid Until
-
-Preserve historical prices.
-
-Updating a price list must never modify existing
-purchase orders or quotations.
+Retain existing product and price data for compatibility. Keep catalogue
+maintenance out of navigation and use independent manual line snapshots.
 
 ---
 
@@ -2237,7 +2177,6 @@ Do not store authentication tokens in localStorage.
 ## Purchasing Manager
 
 - Manage suppliers.
-- Manage purchase prices.
 - Manage purchase orders.
 - Manage authorized cancellations.
 - Manage receipt reversals.
@@ -2254,7 +2193,6 @@ Do not store authentication tokens in localStorage.
 - Manage customers.
 - Manage quotations.
 - Manage quotation revisions.
-- Manage sales prices.
 
 ## Administrator
 
@@ -2836,7 +2774,6 @@ Create reusable components where appropriate.
 - SearchableCombobox
 - SupplierSelector
 - CustomerSelector
-- ProductSelector
 - CurrencyInput
 - DatePicker
 - EditableLineTable
@@ -2850,7 +2787,6 @@ Create reusable components where appropriate.
 - QuotationDialog
 - ShipmentDialog
 - ReceivingDialog
-- ProductLookupDialog
 - SupplierLookupDialog
 - AttachmentDialog
 
@@ -2938,6 +2874,13 @@ closing a dialog.
 ---
 
 # 44. AUDIT HISTORY
+
+Provide View History in each module. Authorized users can filter the Audit Log by PO, QT or SH number, module, action, username, current user department and inclusive Oslo dates.
+
+- Sort by event timestamp before pagination, newest first by default. Break ties by event ID in the same direction.
+- Keep filters and direction in the URL. Reset to page one when changing direction.
+- Show compact single-line entries with Oslo time in `dd.MM.yyyy HH:mm:ss` format. Emphasize the first date on each page and each change of day.
+- Allow one expanded event at a time. Show the event ID, action code, UTC timestamp and available status code. Keep raw audit payloads private.
 
 Record important business actions.
 
@@ -3281,6 +3224,17 @@ Use fictional data and simulated user roles.
 - Document templates.
 - External document languages.
 
+## Phase 12.1 – Connected workflows
+
+- A. Maintain current requirements, README and API documentation.
+- B. Manage approval coverage in Administration → Departments → PO Approvers.
+- C. Link accepted quotation revisions to rechargeable POs and POs to shipments within access rights.
+- D. Allow standalone shipments or editable supplier prefill from approved or received POs. Capture purpose. Block PO cancellation while linked shipments are draft, ready or shipped.
+- E. Keep categorized supporting PDFs internal, separate from supplier quotes and generated documents. Confirm and audit removal.
+- F. Provide document history and cross-module audit search.
+- G. Explain restricted modules and use in-app confirmations for ordinary actions.
+- H. Provide contextual Help and a practical User Manual.
+
 ## Phase 13 – Quality Assurance
 
 - Unit tests.
@@ -3308,13 +3262,13 @@ can perform the following workflow:
 7. View related information and purchase order lines.
 8. Open the detailed purchase order dialog.
 9. Create a new purchase order.
-10. Add products and services.
+10. Enter manual lines for goods or services.
 11. Calculate totals automatically.
 12. Save a draft.
 13. Submit an order for approval.
 14. Approve an order as another authorized user.
 15. Generate a purchase order PDF.
-16. Send a purchase order to a supplier.
+16. Save a local supplier email preview.
 17. Register partial receiving.
 18. Register complete receiving.
 19. Review historical purchase orders.

@@ -53,6 +53,15 @@ export type SupplierReview = {
   currency: string;
 };
 export interface Order {
+  supportingFiles?: {
+    id: string;
+    category: string;
+    name: string;
+    size: number;
+    createdAt: string;
+    uploadedBy: { username: string };
+  }[];
+  shipments?: { number: string; status: string; purpose: string }[];
   supplierReview?: SupplierReview;
   readOnly?: boolean;
   vatTotal?: number | null;

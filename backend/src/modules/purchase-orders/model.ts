@@ -172,7 +172,7 @@ export function access(actor: Actor): Prisma.PurchaseOrderWhereInput {
   if (has("orders.manage")) OR.push({ status: { not: "DRAFT" } });
   if (has("orders.review.department"))
     OR.push({
-      departmentId: actor.department.id,
+      departmentId: { in: actor.approvalDepartments.map((d) => d.id) },
       status: { in: ["PENDING_APPROVAL", "APPROVED", "RECEIVED"] },
     });
   if (has("receipts.create") || has("receipts.reverse"))

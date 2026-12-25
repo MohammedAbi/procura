@@ -1,3 +1,5 @@
+import { Fragment, useState } from "react";
+import { ArrowDown, ArrowUp, Minus, Plus } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../services/http";
@@ -17,14 +19,87 @@ type Event = {
   createdAt: string;
   actor: { username: string } | null;
   action: string;
+  number: string | null;
+  revision: number | null;
   order: { orderNumber: string } | null;
   status: string | null;
 };
-const timestamp = new Intl.DateTimeFormat("nb-NO", {
-  dateStyle: "short",
+const osloDate = new Intl.DateTimeFormat("nb-NO", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  timeZone: "Europe/Oslo",
+});
+const osloTime = new Intl.DateTimeFormat("nb-NO", {
   timeStyle: "medium",
   timeZone: "Europe/Oslo",
 });
+function AuditRows({ events }: { events: Event[] }) {
+  const [expanded, setExpanded] = useState<number | null>(null);
+  return events.map((event, index) => {
+    const open = expanded === event.id;
+    const Icon = open ? Minus : Plus;
+    const date = new Date(event.createdAt);
+    const day = osloDate.format(date);
+    const previous = events[index - 1];
+    const firstOfDay =
+      !previous || day !== osloDate.format(new Date(previous.createdAt));
+    const action = event.action.replaceAll("_", " ");
+    return (
+      <Fragment key={event.id}>
+        <tr>
+          <td>
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-label={`${open ? "Collapse" : "Expand"} ${action} event ${event.id}`}
+              onClick={() => setExpanded(open ? null : event.id)}
+            >
+              <Icon size={14} aria-hidden="true" />
+            </button>
+          </td>
+          <td className="font-mono">
+            <time dateTime={event.createdAt}>
+              <span className={firstOfDay ? "font-semibold" : "text-secondary"}>
+                {day}
+              </span>{" "}
+              {osloTime.format(date)}
+            </time>
+          </td>
+          <td>{event.actor?.username ?? "—"}</td>
+          <td>{action}</td>
+          <td className="font-mono">
+            {event.number ?? "—"}
+            {event.revision != null && " · Rev. " + event.revision}
+          </td>
+          <td>{event.status?.replaceAll("_", " ") ?? "—"}</td>
+        </tr>
+        {open && (
+          <tr>
+            <td colSpan={6} className="bg-app">
+              <div className="flex flex-wrap gap-x-6 gap-y-1 py-2 pl-8">
+                <span>
+                  Event ID <code>#{event.id}</code>
+                </span>
+                <span>
+                  Action code <code>{event.action}</code>
+                </span>
+                <span>
+                  UTC <code>{date.toISOString()}</code>
+                </span>
+                {event.status && (
+                  <span>
+                    Status code <code>{event.status}</code>
+                  </span>
+                )}
+              </div>
+            </td>
+          </tr>
+        )}
+      </Fragment>
+    );
+  });
+}
 function userRow(user: Account) {
   const permissions = [
     ...new Set(
@@ -62,12 +137,43 @@ function userRow(user: Account) {
 }
 export function Records({ audit }: { audit: boolean }) {
   const [params, setParams] = useSearchParams();
-  const orderNumber = audit ? (params.get("orderNumber") ?? "") : "";
-  function filter(value: string) {
+  const keys = [
+    "document",
+    "module",
+    "actor",
+    "department",
+    "action",
+    "from",
+    "to",
+  ];
+  const filters = new URLSearchParams();
+  if (audit)
+    for (const key of keys) {
+      const value =
+        params.get(key) ??
+        (key === "document" ? params.get("orderNumber") : null);
+      if (value) filters.set(key, value);
+    }
+  const ascending = audit && params.get("direction") === "asc";
+  const SortIcon = ascending ? ArrowUp : ArrowDown;
+  if (ascending) filters.set("direction", "asc");
+  function toggleDateSort() {
     const next = new URLSearchParams(params);
-    if (value.trim()) next.set("orderNumber", value.trim().toUpperCase());
-    else next.delete("orderNumber");
     next.delete("page");
+    if (ascending) next.delete("direction");
+    else next.set("direction", "asc");
+    setParams(next);
+  }
+  const queryString = filters.toString();
+  function filter(form?: FormData) {
+    const next = new URLSearchParams(params);
+    next.delete("page");
+    next.delete("orderNumber");
+    for (const key of keys) {
+      const value = String(form?.get(key) ?? "").trim();
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
     setParams(next);
   }
   const requestedPage = Number(params.get("page"));
@@ -84,19 +190,15 @@ export function Records({ audit }: { audit: boolean }) {
   }
   const title = audit ? "Audit Log" : "Users & Permissions";
   const headings = audit
-    ? ["Date and time (Oslo)", "User", "Action", "Order", "Status"]
+    ? ["User", "Action", "Document", "Status"]
     : ["Username", "Name", "Department", "Status", "Roles", "Permissions"];
   const query = useQuery({
-    queryKey: ["administration", audit, page, orderNumber],
+    queryKey: ["administration", audit, page, queryString],
     queryFn: async ({ signal }) => {
       const suffix = "?page=" + page + "&pageSize=25";
       if (audit) {
         const result = await api<{ data: Event[]; meta: { total: number } }>(
-          "/audit-log" +
-            suffix +
-            (orderNumber
-              ? "&orderNumber=" + encodeURIComponent(orderNumber)
-              : ""),
+          "/audit-log" + suffix + "&" + queryString,
           undefined,
           signal,
         );
@@ -118,32 +220,58 @@ export function Records({ audit }: { audit: boolean }) {
         <h1>{title}</h1>
         {audit && (
           <form
-            key={orderNumber}
+            key={queryString}
             role="search"
-            className="flex flex-wrap items-center gap-2"
+            className="flex flex-wrap items-end gap-2"
             onSubmit={(e) => {
               e.preventDefault();
-              filter(
-                String(new FormData(e.currentTarget).get("orderNumber") ?? ""),
-              );
+              filter(new FormData(e.currentTarget));
             }}
           >
-            <input
-              type="text"
-              name="orderNumber"
-              aria-label="Purchase order number"
-              placeholder="PO number, e.g. PO00013"
-              defaultValue={orderNumber}
-              maxLength={12}
-              pattern="([Pp][Oo])?[0-9]{1,10}"
-              title="Enter a PO number such as PO00013 or 13"
-            />
-            <button type="submit">Search</button>
+            <label>
+              Document
+              <input
+                name="document"
+                placeholder="PO, QT or SH number"
+                defaultValue={filters.get("document") ?? ""}
+                maxLength={12}
+                pattern="([Pp][Oo]|[Qq][Tt]|[Ss][Hh])?[0-9]{1,10}"
+              />
+            </label>
+            <label>
+              Module
+              <select name="module" defaultValue={filters.get("module") ?? ""}>
+                <option value="">All</option>
+                <option value="PO">Purchase Orders</option>
+                <option value="QT">Quotations</option>
+                <option value="SH">Shipments</option>
+              </select>
+            </label>
+            {(
+              [
+                ["actor", "Username"],
+                ["department", "User department"],
+                ["action", "Action"],
+                ["from", "From (Oslo)"],
+                ["to", "Through (Oslo)"],
+              ] as const
+            ).map(([key, title]) => (
+              <label key={key}>
+                {title}
+                <input
+                  className="w-36"
+                  name={key}
+                  type={key === "from" || key === "to" ? "date" : "search"}
+                  defaultValue={filters.get(key) ?? ""}
+                />
+              </label>
+            ))}
+            <button>Search</button>
             <button
               type="button"
               onClick={(e) => {
                 e.currentTarget.form?.reset();
-                filter("");
+                filter();
               }}
             >
               Clear
@@ -160,25 +288,47 @@ export function Records({ audit }: { audit: boolean }) {
       ) : (
         <>
           <div className="overflow-auto max-h-[65dvh]">
-            <table className="w-full">
+            <table className={audit ? "audit-log w-full" : "w-full"}>
               <thead>
                 <tr>
+                  {audit && (
+                    <>
+                      <th scope="col">
+                        <span className="sr-only">Details</span>
+                      </th>
+                      <th
+                        scope="col"
+                        aria-sort={ascending ? "ascending" : "descending"}
+                      >
+                        <button
+                          type="button"
+                          onClick={toggleDateSort}
+                          title={
+                            ascending
+                              ? "Show newest first"
+                              : "Show oldest first"
+                          }
+                        >
+                          Date and time (Oslo){" "}
+                          <SortIcon size={14} aria-hidden="true" />
+                        </button>
+                      </th>
+                    </>
+                  )}
                   {headings.map((h) => (
                     <th key={h}>{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {data.users?.map(userRow) ??
-                  data.events?.map((e) => (
-                    <tr key={e.id}>
-                      <td>{timestamp.format(new Date(e.createdAt))}</td>
-                      <td>{e.actor?.username ?? "—"}</td>
-                      <td>{e.action.replaceAll("_", " ")}</td>
-                      <td>{e.order?.orderNumber ?? "—"}</td>
-                      <td>{e.status?.replaceAll("_", " ") ?? "—"}</td>
-                    </tr>
-                  ))}
+                {data.events ? (
+                  <AuditRows
+                    key={page + ":" + queryString}
+                    events={data.events}
+                  />
+                ) : (
+                  data.users?.map(userRow)
+                )}
               </tbody>
             </table>
             {!data.total && <p className="p-2">No records found.</p>}

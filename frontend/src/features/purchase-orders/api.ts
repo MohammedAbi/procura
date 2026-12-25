@@ -57,6 +57,8 @@ type StoredLine = Pick<
   receipts: Receipt[];
 };
 type Stored = {
+  supportingFiles?: Order["supportingFiles"];
+  shipments?: Order["shipments"];
   readOnly?: boolean;
   vatTotal: string | null;
   reverseVat: string | null;
@@ -171,6 +173,8 @@ export function fromApi(o: Stored): Order {
     customerQuotationId: o.customerQuotationId,
     customerQuotation: o.customerQuotation,
     pdfs: o.pdfs ?? [],
+    supportingFiles: o.supportingFiles,
+    shipments: o.shipments,
     quotationDate: o.details?.quotationDate ?? "",
     files: (o.quotationFiles ?? []).map((f) => ({
       id: f.id,

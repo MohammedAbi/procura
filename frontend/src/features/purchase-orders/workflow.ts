@@ -126,7 +126,9 @@ export function permitted(order: Order, actor: Actor | User, action: Action) {
     manager = has(actor, "orders.manage"),
     approver =
       has(actor, "orders.approve.department") &&
-      (typeof actor === "string" || order.department === actor.department.name);
+      (typeof actor === "string" ||
+        (actor.approvalDepartments?.some((d) => d.name === order.department) ??
+          order.department === actor.department.name));
   const received = order.lines.some((l) => l.received > 0);
   switch (action) {
     case "Submit for Approval":
@@ -172,12 +174,7 @@ export function activeReceipts(order: Order) {
     .filter((m) => m.available > 0);
 }
 function validAmount(q: number, max: number) {
-  if (
-    !Number.isFinite(q) ||
-    q <= 0 ||
-    q > max ||
-    new Decimal(q).decimalPlaces() > 3
-  )
+  if (!Number.isFinite(q) || q <= 0 || q > max || !Number.isInteger(q))
     throw new Error(
       "Enter a positive quantity within the available balance, with up to three decimal places.",
     );
@@ -233,7 +230,7 @@ export function transition(
             !l.unit.trim() ||
             !Number.isFinite(l.quantity) ||
             l.quantity <= 0 ||
-            new Decimal(l.quantity).decimalPlaces() > 3 ||
+            !Number.isInteger(l.quantity) ||
             !Number.isFinite(l.price) ||
             l.price < 0 ||
             !Number.isFinite(l.discount) ||

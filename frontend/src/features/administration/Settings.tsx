@@ -1,3 +1,4 @@
+import { confirmAction } from "../../components/ui/confirmAction";
 import { useEffect, useState, useRef } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useSession } from "../../app/providers/session";
@@ -63,17 +64,22 @@ function Editor({
     function warn(e: BeforeUnloadEvent) {
       e.preventDefault();
     }
-    function leave(e: MouseEvent) {
+    async function leave(e: MouseEvent) {
       const a = e.target instanceof Element ? e.target.closest("a") : null;
-      if (
-        a &&
-        !e.ctrlKey &&
-        !e.metaKey &&
-        a.href !== location.href &&
-        !confirm("Discard unsaved settings?")
-      ) {
+      if (a && !e.ctrlKey && !e.metaKey && a.href !== location.href) {
         e.preventDefault();
         e.stopPropagation();
+        if (
+          await confirmAction(
+            "Discard unsaved settings?",
+            "Leave this page and lose your edits?",
+            "Discard Changes",
+            "Keep Editing",
+          )
+        ) {
+          window.removeEventListener("beforeunload", warn);
+          location.assign(a.href);
+        }
       }
     }
     window.addEventListener("beforeunload", warn);

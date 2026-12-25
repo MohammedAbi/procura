@@ -1,3 +1,4 @@
+import { approvalDepartments } from "../departments/approvals.js";
 import { verify } from "@node-rs/argon2";
 import type { Database } from "../../lib/db.js";
 import { ApiError } from "../../middleware/errors.js";
@@ -74,6 +75,13 @@ export async function identity(db: Database, id: number, version: number) {
     username: user.username,
     displayName: user.displayName,
     department: { id: user.department.id, name: user.department.name },
+    approvalDepartments: user.roles.some((r) =>
+      r.role.permissions.some(
+        (p) => p.permission.code === "orders.approve.department",
+      ),
+    )
+      ? await approvalDepartments(db, user)
+      : [],
     roles: user.roles.map((r) => r.role.name),
     permissions: [
       ...new Set(

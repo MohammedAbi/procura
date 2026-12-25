@@ -1,3 +1,4 @@
+import { coverage, policy, assign } from "./approvals.js";
 import { Router, json } from "express";
 import { z } from "zod";
 import type { Database } from "../../lib/db.js";
@@ -10,6 +11,29 @@ export function departmentRoutes(db: Database) {
     z.strictObject({}).parse(req.query);
     res.json({ data: await list(db) });
   });
+  router.get(
+    "/approval-policies",
+    requireAccount(db, "departments.manage"),
+    async (_, res) => {
+      res.json({ data: await coverage(db) });
+    },
+  );
+  router.post(
+    "/approval-policies/:id",
+    requireAccount(db, "departments.manage"),
+    json({ limit: "4kb" }),
+    async (req, res) => {
+      const data = await db.$transaction((tx) =>
+        assign(
+          tx,
+          id.parse(req.params.id),
+          res.locals.user.id,
+          policy.parse(req.body),
+        ),
+      );
+      res.json({ data });
+    },
+  );
   for (const [path, kind] of [
     ["/departments", "department"],
     ["/departments/:id", "editDepartment"],

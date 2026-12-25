@@ -173,7 +173,7 @@ export function saveDraft(
   if (
     order.lines.some(
       (l) =>
-        !Number.isFinite(l.quantity) ||
+        !Number.isInteger(l.quantity) ||
         l.quantity <= 0 ||
         !Number.isFinite(l.price) ||
         l.price < 0 ||

@@ -1,3 +1,4 @@
+import { confirmAction } from "../../components/ui/confirmAction";
 import type { Order, SupplierReview } from "./orders";
 
 export function customerWarning(o: Order) {
@@ -81,7 +82,8 @@ export function submissionIssues(order: Order, approvalStatus?: string) {
       (l) =>
         !l.description.trim() ||
         !l.unit.trim() ||
-        !(l.quantity > 0) ||
+        !Number.isInteger(l.quantity) ||
+        l.quantity <= 0 ||
         !(l.price >= 0) ||
         !(l.discount >= 0 && l.discount <= 100),
     )
@@ -94,6 +96,7 @@ export function submissionIssues(order: Order, approvalStatus?: string) {
 export function confirmDisclosure(target: Order) {
   const warning = customerWarning(target);
   return (
-    !warning || window.confirm(warning + "\n\nContinue to the supplier PDF?")
+    !warning ||
+    confirmAction("Review customer information", warning, "Continue to PDF")
   );
 }

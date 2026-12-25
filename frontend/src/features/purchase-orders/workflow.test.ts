@@ -125,11 +125,11 @@ it("tracks partial, full and reversed receipts independently", async () => {
   const partial = service.act(order, "DEMO08", {
     action: "Receive Item",
     date: today(),
-    items: [{ line, quantity: 0.1 }],
+    items: [{ line, quantity: 1 }],
     comment: "First delivery",
   });
   expect(partial.status).toBe("APPROVED");
-  expect(partial.lines[0]?.remaining).toBe(2.9);
+  expect(partial.lines[0]?.remaining).toBe(2);
   expect(() =>
     service.act(partial, "DEMO03", { action: "Cancel Order", reason: "Test" }),
   ).toThrow();
@@ -142,7 +142,7 @@ it("tracks partial, full and reversed receipts independently", async () => {
   const request = {
     action: "Reverse Receipt",
     receipt: first.id,
-    quantity: 0.1,
+    quantity: 1,
     reason: "Wrong item",
   } as const;
   expect(() => service.act(full, "DEMO08", request)).toThrow();
@@ -150,11 +150,11 @@ it("tracks partial, full and reversed receipts independently", async () => {
     service.act(full, "DEMO03", { ...request, reason: "" }),
   ).toThrow();
   expect(() =>
-    service.act(full, "DEMO03", { ...request, quantity: 0.2 }),
+    service.act(full, "DEMO03", { ...request, quantity: 2 }),
   ).toThrow();
   const reopened = service.act(full, "DEMO03", request);
   expect(reopened.status).toBe("APPROVED");
-  expect(reopened.lines[0]?.remaining).toBe(0.1);
+  expect(reopened.lines[0]?.remaining).toBe(1);
   expect(reopened.movements?.[0]).toEqual(first);
   expect(reopened.movements?.at(-1)).toMatchObject({
     user: "DEMO03",
@@ -227,13 +227,13 @@ it("reverses several original receipts including two on the same line, atomicall
     date: today(),
   });
   const receipts = activeReceipts(full);
-  const reversals = receipts.map((m) => ({ receipt: m.id, quantity: 0.5 }));
+  const reversals = receipts.map((m) => ({ receipt: m.id, quantity: 1 }));
   const request = {
     action: "Reverse Receipt",
     reason: "Damaged shipment",
     reversals,
   } as const;
-  for (const quantity of [0, 4, -1]) {
+  for (const quantity of [0, 4, -1, 0.5]) {
     expect(() =>
       service.act(full, "DEMO03", {
         ...request,
@@ -249,7 +249,7 @@ it("reverses several original receipts including two on the same line, atomicall
   ).toThrow();
   expect((await service.list()).find((o) => o.id === full.id)).toEqual(full);
   const result = service.act(full, "DEMO03", request);
-  expect(result.lines.map((l) => l.received)).toEqual([2, 2.5]);
+  expect(result.lines.map((l) => l.received)).toEqual([1, 2]);
   expect(result.status).toBe("APPROVED");
   expect(result.movements?.slice(0, 3)).toEqual(full.movements);
   expect(result.movements?.slice(3).map((r) => r.reverses)).toEqual(

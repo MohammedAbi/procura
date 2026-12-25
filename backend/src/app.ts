@@ -1,3 +1,4 @@
+import type { Prisma } from "./generated/prisma/client.js";
 import { shipmentRoutes } from "./modules/shipments/routes.js";
 import { settingsRoutes } from "./modules/settings/routes.js";
 import { rateRoutes } from "./modules/rates/routes.js";
@@ -146,6 +147,18 @@ export function createApp(config: Config, db: Database) {
     res.json({ data, meta: { page, pageSize, total } });
   });
   const auditQuery = pagination.extend({
+    direction: z.enum(["asc", "desc"]).default("desc"),
+    document: z
+      .string()
+      .trim()
+      .regex(/^(PO|QT|SH)?[0-9]{1,10}$/i)
+      .optional(),
+    module: z.enum(["PO", "QT", "SH"]).optional(),
+    actor: z.string().trim().max(64).optional(),
+    department: z.string().trim().max(100).optional(),
+    action: z.string().trim().max(100).optional(),
+    from: z.iso.date().optional(),
+    to: z.iso.date().optional(),
     orderNumber: z
       .string()
       .trim()
@@ -154,8 +167,58 @@ export function createApp(config: Config, db: Database) {
       .optional(),
   });
   api.get("/audit-log", requireAccount(db, "audit.read"), async (req, res) => {
-    const { page, pageSize, orderNumber } = auditQuery.parse(req.query);
-    const where = orderNumber ? { order: { orderNumber } } : {};
+    const {
+      page,
+      pageSize,
+      direction,
+      orderNumber,
+      document,
+      module,
+      actor,
+      department,
+      action,
+      from,
+      to,
+    } = auditQuery.parse(req.query);
+    const clauses: Prisma.AuditLogWhereInput[] = [];
+    const doc = document?.toUpperCase() ?? orderNumber;
+    if (doc) {
+      const prefix = doc.match(/^[A-Z]+/)?.[0] ?? "PO";
+      const number =
+        prefix + String(Number(doc.replace(/^[A-Z]+/, ""))).padStart(5, "0");
+      clauses.push(
+        prefix === "PO"
+          ? { order: { orderNumber: number } }
+          : prefix === "SH"
+            ? { shipment: { number } }
+            : {
+                action: { startsWith: "QUOTATION_" },
+                orderId: null,
+                detail: { path: "$.number", equals: number },
+              },
+      );
+    }
+    if (module)
+      clauses.push(
+        module === "PO"
+          ? { orderId: { not: null } }
+          : module === "SH"
+            ? { shipmentId: { not: null } }
+            : { action: { startsWith: "QUOTATION_" }, orderId: null },
+      );
+    if (actor) clauses.push({ actor: { username: actor } });
+    if (department)
+      clauses.push({ actor: { department: { name: department } } });
+    if (action)
+      clauses.push({ action: { contains: action.replaceAll(" ", "_") } });
+    if (from || to)
+      clauses.push({
+        createdAt: {
+          gte: from ? osloStart(from) : undefined,
+          lt: to ? osloStart(to, true) : undefined,
+        },
+      });
+    const where = { AND: clauses };
     const [total, data] = await db.$transaction([
       db.auditLog.count({ where }),
       db.auditLog.findMany({
@@ -166,18 +229,49 @@ export function createApp(config: Config, db: Database) {
           action: true,
           status: true,
           actor: { select: { username: true } },
+          detail: true,
           order: { select: { orderNumber: true } },
         },
-        orderBy: { id: "desc" },
+        orderBy: [{ createdAt: direction }, { id: direction }],
         take: pageSize,
         skip: (page - 1) * pageSize,
       }),
     ]);
-    res.json({ data, meta: { page, pageSize, total } });
+    res.json({
+      data: data.map(({ detail, ...e }) => {
+        const d = detail as Record<string, unknown> | null;
+        const number =
+          e.order?.orderNumber ??
+          (typeof d?.number === "string" && /^(QT|SH)\d+$/.test(d.number)
+            ? d.number
+            : null);
+        return {
+          ...e,
+          number,
+          revision:
+            typeof d?.revision === "number" && number?.startsWith("QT")
+              ? d.revision
+              : null,
+          status: e.status ?? (typeof d?.status === "string" ? d.status : null),
+        };
+      }),
+      meta: { page, pageSize, total },
+    });
   });
   app.use(() => {
     throw new ApiError(404, "NOT_FOUND", "Resource not found.");
   });
   app.use(errors);
   return { app, store };
+}
+
+// Oslo changes offsets after midnight. The preceding 22:00 UTC is always on the same offset as local midnight.
+function osloStart(day: string, next = false) {
+  const candidate = new Date(Date.parse(day) + (next ? 86400000 : 0) - 7200000);
+  const hour = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Oslo",
+    hour: "2-digit",
+    hourCycle: "h23",
+  }).format(candidate);
+  return new Date(candidate.getTime() + (hour === "23" ? 3600000 : 0));
 }

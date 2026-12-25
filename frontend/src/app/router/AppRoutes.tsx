@@ -3,7 +3,7 @@ import { HomePage } from "../../features/home/HomePage";
 import { Route, Routes, Link, Navigate, useSearchParams } from "react-router";
 import { navigation } from "../config/navigation";
 import { AppShell } from "../../components/layout/AppShell";
-import { PlaceholderPage } from "../../components/ui/PlaceholderPage";
+import { UserManual } from "../../features/help/UserManual";
 
 const Shipments = lazy(() => import("../../features/shipments/Shipments"));
 const Quotations = lazy(() => import("../../features/quotations/Quotations"));
@@ -38,7 +38,7 @@ export function AppRoutes() {
     <Routes>
       <Route element={<AppShell />}>
         <Route path="/registers" element={<LegacyRegisters />} />
-        {navigation.map(({ path, title }) => (
+        {navigation.map(({ path }) => (
           <Route
             key={path}
             path={path}
@@ -66,7 +66,7 @@ export function AppRoutes() {
                   <PurchaseOrdersWorkspace />
                 </Suspense>
               ) : (
-                <PlaceholderPage title={title} />
+                <UserManual />
               )
             }
           />

@@ -1,3 +1,5 @@
+import { confirmAction } from "../../components/ui/confirmAction";
+import { FieldHint } from "../../components/ui/FieldHint";
 import { DocumentLanguage } from "../../components/ui/DocumentLanguage";
 import { useMutation } from "@tanstack/react-query";
 import { api } from "../../services/http";
@@ -38,7 +40,7 @@ function Jobs() {
   }
   return (
     <div className="wide">
-      <label htmlFor="job-entry">LIMS Job Numbers</label>
+      <label htmlFor="job-entry">Internal LIMS Job Numbers</label>
       <div className="flex flex-wrap gap-1">
         {jobs.map((j) => (
           <button
@@ -146,7 +148,7 @@ export function OrderInformation({
   const [previousSupplier, rememberSupplier] = useState(() =>
     getValues("supplier"),
   );
-  function applySupplier(item: SupplierOption) {
+  async function applySupplier(item: SupplierOption) {
     const old = previousSupplier;
     if (
       old &&
@@ -154,13 +156,15 @@ export function OrderInformation({
       (hasQuoteFiles ||
         getValues("quotationReference") ||
         getValues("quotationDate")) &&
-      !window.confirm(
+      !(await confirmAction(
+        "Change supplier?",
         "Change supplier from " +
           old +
           " to " +
           item.name +
           "? Existing supplier quote details and attachments will be kept. Review or replace them before submitting.",
-      )
+        "Change Supplier",
+      ))
     ) {
       setValue("supplier", old, { shouldDirty: true });
       toggle(false);
@@ -217,8 +221,9 @@ export function OrderInformation({
           <div className="fields">
             <div className="wide">
               <label htmlFor="company">Company</label>
-              <div className="flex gap-1">
+              <div className="flex flex-wrap gap-1">
                 <input
+                  className="flex-[1_1_8rem]"
                   id="company"
                   list="directory"
                   placeholder="Name, supplier number or organization number"
@@ -244,6 +249,7 @@ export function OrderInformation({
                 {selected && (
                   <button
                     type="button"
+                    className="shrink-0 whitespace-nowrap"
                     disabled={details.isPending}
                     onClick={() => details.mutate(selected.id)}
                   >
@@ -297,67 +303,81 @@ export function OrderInformation({
                 />
               )}
             </div>
-            <label>
-              Delivery Location
-              <select
-                {...register("location", {
-                  onChange: (e) => {
-                    const address = Object.entries(addresses).find(
-                      ([key]) => key === e.target.value,
-                    );
-                    if (address) setValue("address", address[1]);
-                  },
-                })}
-              >
-                <option value="">Select location</option>
-                {location && !Object.hasOwn(addresses, location) && (
-                  <option>{location}</option>
-                )}
-                {Object.keys(addresses).map((a) => (
-                  <option key={a}>{a}</option>
-                ))}
-              </select>
-            </label>
-            {field("address", "Delivery Address")}
-            {field("shipping", "Shipping Method")}
-            {field("supplierRef", "Supplier Contact Reference")}
-            <label>
-              Contact Person
-              <input
-                list="supplier-contacts"
-                {...register("contact", {
-                  onChange: (e) => {
-                    const contact = selected?.contacts.find(
-                      (c) => c.name === e.target.value,
-                    );
-                    if (contact)
-                      setValue("email", contact.email || selected?.email || "");
-                  },
-                })}
-              />
-              <datalist id="supplier-contacts">
-                {selected?.contacts.map((c, i) => (
-                  <option key={i} value={c.name}>
-                    {c.email}
-                  </option>
-                ))}
-              </datalist>
-            </label>
-            {field("delivery", "Expected Delivery Date", "date")}
-            {field("email", "Email", "email")}
-            <label>
-              Currency
-              <select {...register("currency")}>
-                {Object.keys(currencies).map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Supplier Quote No.
-              <input maxLength={150} {...register("quotationReference")} />
-            </label>
-            {field("quotationDate", "Supplier Quote Date", "date")}
+            <div className="grid min-w-0 content-start gap-2">
+              {field("supplierRef", "Supplier Reference")}
+              <label>
+                Supplier Contact Person
+                <input
+                  list="supplier-contacts"
+                  {...register("contact", {
+                    onChange: (e) => {
+                      const contact = selected?.contacts.find(
+                        (c) => c.name === e.target.value,
+                      );
+                      if (contact)
+                        setValue(
+                          "email",
+                          contact.email || selected?.email || "",
+                        );
+                    },
+                  })}
+                />
+                <datalist id="supplier-contacts">
+                  {selected?.contacts.map((c, i) => (
+                    <option key={i} value={c.name}>
+                      {c.email}
+                    </option>
+                  ))}
+                </datalist>
+              </label>
+              {field("email", "Email", "email")}
+              <label>
+                Supplier Quotation Number
+                <input
+                  maxLength={150}
+                  aria-describedby="po-hint-quotationReference"
+                  {...register("quotationReference")}
+                />
+                <FieldHint id="po-hint-quotationReference">
+                  Copy the number from the supplier’s offer.
+                </FieldHint>
+              </label>
+              {field("quotationDate", "Supplier Quotation Date", "date")}
+            </div>
+            <div className="grid min-w-0 content-start gap-2">
+              <label>
+                Delivery Location
+                <select
+                  {...register("location", {
+                    onChange: (e) => {
+                      const address = Object.entries(addresses).find(
+                        ([key]) => key === e.target.value,
+                      );
+                      if (address) setValue("address", address[1]);
+                    },
+                  })}
+                >
+                  <option value="">Select location</option>
+                  {location && !Object.hasOwn(addresses, location) && (
+                    <option>{location}</option>
+                  )}
+                  {Object.keys(addresses).map((a) => (
+                    <option key={a}>{a}</option>
+                  ))}
+                </select>
+              </label>
+              {field("address", "Delivery Address")}
+              {field("shipping", "Shipping Method")}
+              {field("delivery", "Expected Delivery Date", "date")}
+              <label>
+                Currency
+                <select {...register("currency")}>
+                  {Object.keys(currencies).map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
           </div>
           <p className="text-support">
             The quote number and date appear on the supplier PDF.
@@ -367,55 +387,66 @@ export function OrderInformation({
         <fieldset>
           <legend>Internal Information</legend>
           <div className="fields">
-            <label>
-              Department
-              <input
-                list="departments"
-                {...register("department", {
-                  onChange: () => setValue("centre", "", { shouldDirty: true }),
-                })}
-              />
-            </label>
-            <datalist id="departments">
-              {departments.map((d) => (
-                <option key={d}>{d}</option>
-              ))}
-            </datalist>
-            <label>
-              Cost Centre
-              <select {...register("centre")}>
-                <option value="">No cost centre</option>
-                {centre && !centres.some((c) => c.code === centre) && (
-                  <option value={centre}>{centre} (unavailable)</option>
-                )}
-                {centres.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.name === c.code ? c.code : c.code + " · " + c.name}
-                  </option>
+            <div className="grid min-w-0 content-start gap-2">
+              <label>
+                Department
+                <input
+                  list="departments"
+                  {...register("department", {
+                    onChange: () =>
+                      setValue("centre", "", { shouldDirty: true }),
+                  })}
+                />
+              </label>
+              <datalist id="departments">
+                {departments.map((d) => (
+                  <option key={d}>{d}</option>
                 ))}
-              </select>
-            </label>
-            <label>
-              Product Category
-              <select {...register("category")}>
-                <option value="">Select category</option>
-                {[...new Set([...categories, category])]
-                  .filter(Boolean)
-                  .map((c) => (
-                    <option key={c}>{c}</option>
+              </datalist>
+              <label>
+                Cost Centre
+                <select {...register("centre")}>
+                  <option value="">No cost centre</option>
+                  {centre && !centres.some((c) => c.code === centre) && (
+                    <option value={centre}>{centre} (unavailable)</option>
+                  )}
+                  {centres.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.name === c.code ? c.code : c.code + " · " + c.name}
+                    </option>
                   ))}
-              </select>
-            </label>
-            {field("requested", "Requested By")}
+                </select>
+              </label>
+            </div>
+            <div className="grid min-w-0 content-start gap-2">
+              <label>
+                Product Category
+                <select {...register("category")}>
+                  <option value="">Select category</option>
+                  {[...new Set([...categories, category])]
+                    .filter(Boolean)
+                    .map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                </select>
+              </label>
+              {field("requested", "Requested By")}
+              {!recharge && field("project", "Project Number")}
+            </div>
             <Jobs />
-            {!recharge && field("project", "Project Number")}
+
             <label className="wide">
               Order Description (required for approval, visible to supplier)
               <textarea
                 rows={2}
                 maxLength={4000}
+                aria-describedby="po-hint-description"
                 {...register("description")}
               />
+              <FieldHint id="po-hint-description">
+                Describe what you need. Leave confidential customer names out of
+                this field and the order lines.
+              </FieldHint>
             </label>
           </div>
         </fieldset>
@@ -424,27 +455,37 @@ export function OrderInformation({
         <fieldset>
           <legend>Order References (visible to supplier)</legend>
           <div className="fields">
-            <DocumentLanguage
-              value={english ? "en" : "nb"}
-              change={(lang) =>
-                setValue("english", lang === "en", { shouldDirty: true })
-              }
-            />
-            <label>
-              Our Contact Person
-              <input
-                maxLength={150}
-                placeholder="Contact name"
-                {...register("ourReference")}
+            <div className="grid min-w-0 content-start gap-2">
+              <DocumentLanguage
+                value={english ? "en" : "nb"}
+                change={(lang) =>
+                  setValue("english", lang === "en", { shouldDirty: true })
+                }
               />
-            </label>
+              <label>
+                Our Contact Person
+                <input
+                  maxLength={150}
+                  placeholder="Contact name"
+                  aria-describedby="po-hint-ourReference"
+                  {...register("ourReference")}
+                />
+                <FieldHint id="po-hint-ourReference">
+                  Who should the supplier contact here?
+                </FieldHint>
+              </label>
+            </div>
             <label>
-              LIMS Number (optional)
+              Supplier-visible LIMS Number (optional)
               <input
                 maxLength={80}
                 placeholder="2026-07956"
+                aria-describedby="po-hint-supplierLimsNumber"
                 {...register("supplierLimsNumber")}
               />
+              <FieldHint id="po-hint-supplierLimsNumber">
+                Enter only a job number the supplier may see.
+              </FieldHint>
             </label>
           </div>
         </fieldset>
@@ -494,8 +535,13 @@ export function OrderInformation({
               <textarea
                 rows={8}
                 required={before}
+                aria-describedby="po-hint-justification"
                 {...register("justification")}
               />
+              <FieldHint id="po-hint-justification">
+                Explain why the purchase is needed and any urgency or
+                exceptions.
+              </FieldHint>
             </label>
           </fieldset>
           <fieldset>
@@ -519,7 +565,7 @@ export function OrderInformation({
               and reference.
             </p>
             <div className="fields">
-              <label>
+              <label className="wide">
                 Customer (required for approval)
                 <select
                   value={customerId ?? ""}
@@ -559,12 +605,11 @@ export function OrderInformation({
                   ))}
                 </select>
               </label>
-              {field("customerReference", "Customer Reference")}
               <label className="wide">
-                Accepted Customer Quotation (optional)
+                Accepted Customer Quotation (internal, optional)
                 <select
                   value={quotationId ?? ""}
-                  onChange={(e) => {
+                  onChange={async (e) => {
                     const quote = quotations.find(
                       (q) => q.id === Number(e.target.value),
                     );
@@ -581,9 +626,11 @@ export function OrderInformation({
                       reference &&
                       reference !== previous?.reference &&
                       reference !== quote.reference &&
-                      !window.confirm(
+                      !(await confirmAction(
+                        "Replace customer reference?",
                         "Replace the customer reference with the one from this quotation?",
-                      )
+                        "Replace Reference",
+                      ))
                     )
                       return;
                     setValue("customerQuotationId", quote?.id ?? null, {
@@ -630,6 +677,7 @@ export function OrderInformation({
                   ))}
                 </select>
               </label>
+              {field("customerReference", "Customer Reference")}
               {field("project", "Project Number")}
             </div>
           </fieldset>
@@ -639,8 +687,10 @@ export function OrderInformation({
             <legend>Recurring Order</legend>
             <div className="fields">
               {field("frequency", "Frequency")}
-              {field("start", "Start Date", "date")}
-              {field("end", "End Date", "date")}
+              <div className="grid min-w-0 content-start gap-2">
+                {field("start", "Start Date", "date")}
+                {field("end", "End Date", "date")}
+              </div>
             </div>
           </fieldset>
         )}

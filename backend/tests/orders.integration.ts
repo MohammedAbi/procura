@@ -445,13 +445,18 @@ export async function checkOrders(
     },
     422,
   );
+  await logistics.send(
+    receive,
+    { version: 6, date, items: [{ lineId, quantity: 0.01 }] },
+    400,
+  );
   const partial = await logistics.send(receive, {
     version: 6,
     date,
-    items: [{ lineId, quantity: 1.5 }],
+    items: [{ lineId, quantity: 1 }],
   });
   assert.equal(partial.status, "APPROVED");
-  assert.equal(String(partial.lines[0]!.received), "1.5");
+  assert.equal(String(partial.lines[0]!.received), "1");
   await manager.send(
     path + "/cancel",
     { version: 7, reason: "Has active receipts" },
@@ -1102,6 +1107,36 @@ export async function checkRates(
     );
     assert.equal(original.body.slice(0, 5).toString(), "%PDF-");
     assert.equal(original.body.length, file.size);
+    const support = path + "/supporting-files";
+    const fileRequest = {
+      action: "upload",
+      category: "Analysis Report",
+      uploads: [
+        { name: "Analysis.pdf", content: original.body.toString("base64") },
+      ],
+      version: order.version,
+    };
+    await reviewer.send(support, fileRequest, 403);
+    await employee.send(
+      support,
+      { ...fileRequest, version: order.version - 1 },
+      409,
+    );
+    await employee.send(support, fileRequest);
+    const doc = (await employee.agent.get(path).expect(200)).body.data
+      .supportingFiles[0];
+    assert.equal(doc.content, undefined);
+    await other.agent.get(support + "/" + doc.id).expect(404);
+    assert.deepEqual(
+      (await employee.agent.get(support + "/" + doc.id).expect(200)).body,
+      original.body,
+    );
+    await employee.send(support, {
+      action: "remove",
+      version: order.version,
+      fileId: doc.id,
+    });
+    await employee.agent.get(support + "/" + doc.id).expect(404);
     const changed = await manager.send(path + "/lines/cancel", {
       version: order.version,
       lineIds: [order.lines[1]!.id],
@@ -1311,4 +1346,152 @@ export async function checkCustomers(
   console.log(
     "Customer register, permissions, version conflicts, audit history and purchase order selection passed.",
   );
+}
+
+export async function checkLinkedWorkflows(
+  app: Express,
+  db: Database,
+  origin: string,
+  password: string,
+  data: Awaited<ReturnType<typeof checkOrders>>,
+) {
+  const client = createClient(app, origin, password);
+  const employee = await client("DEMO01"),
+    reviewer = await client("DEMO02"),
+    other = await client("DEMO04"),
+    logistics = await client("DEMO08"),
+    admin = await client("DEMO10"),
+    manager = await client("DEMO03");
+  const departmentId = employee.user.department.id;
+  const dept = await admin.send(
+    "/api/v1/departments",
+    { name: "Lab " + randomUUID() },
+    201,
+  );
+  const policyPath = "/api/v1/approval-policies/" + dept.id;
+  const assignment = {
+    version: 0,
+    active: true,
+    primaryId: reviewer.user.id,
+    alternateId: null,
+    delegateId: other.user.id,
+    until: "2099-01-01",
+  };
+  const queued = await manager.send(
+    base,
+    { ...data, details: {}, requestId: randomUUID(), departmentId: dept.id },
+    201,
+  );
+  const queuePath = base + "/" + queued.id;
+  await manager.send(queuePath + "/submit", { version: 1 }, 422);
+  await employee.send(policyPath, assignment, 403);
+  await admin.send(
+    policyPath,
+    { ...assignment, delegateId: employee.user.id },
+    422,
+  );
+  await admin.send(policyPath, { ...assignment, until: "2001-01-01" }, 422);
+  await admin.send(policyPath, assignment);
+  await admin.send(policyPath, assignment, 409);
+  await manager.send(queuePath + "/submit", { version: 1 });
+  await admin.send(
+    policyPath,
+    { ...assignment, version: 1, active: false },
+    422,
+  );
+  await other.send(queuePath + "/approve", { version: 2 });
+  await admin.send(policyPath, { ...assignment, version: 1, active: false });
+  await other.agent.get(queuePath).expect(404);
+  const shipment = (
+    await logistics.agent
+      .post("/api/v1/shipments")
+      .set("Origin", origin)
+      .set("X-CSRF-Token", logistics.token)
+      .send({
+        requestId: randomUUID(),
+        data: {
+          departmentId,
+          orderId: queued.id,
+          purpose: "External Analysis",
+          sender: "Laboratory",
+          senderAddress: "Oslo",
+          company: "Demo",
+          contact: "",
+          address: "",
+          postalCode: "",
+          city: "",
+          country: "",
+          telephone: "",
+          email: "",
+          carrier: "",
+          method: "",
+          tracking: "",
+          shippingDate: "",
+          expected: "",
+          description: "",
+          handling: "",
+          lims: "",
+          comments: "",
+          cost: "",
+          currency: "NOK",
+          packages: [],
+        },
+      })
+      .expect(201)
+  ).body.data;
+  assert.equal(shipment.purpose, "External Analysis");
+  assert.equal(
+    (await logistics.agent.get(queuePath)).body.data.shipments[0].number,
+    shipment.number,
+  );
+  assert.equal(
+    (await manager.agent.get(queuePath)).body.data.shipments,
+    undefined,
+  );
+  await manager.send(
+    queuePath + "/cancel",
+    { version: 3, reason: "Active shipment" },
+    422,
+  );
+  await logistics.send("/api/v1/shipments/" + shipment.id + "/action", {
+    action: "cancel",
+    version: 1,
+    reason: "No dispatch",
+  });
+  await manager.send(queuePath + "/cancel", {
+    version: 3,
+    reason: "No dispatch",
+  });
+  const quote = await db.auditLog.findFirstOrThrow({
+    where: { action: "QUOTATION_CREATE" },
+    orderBy: { id: "desc" },
+  });
+  for (const document of [
+    shipment.number,
+    (quote.detail as { number: string }).number,
+    queued.orderNumber,
+  ]) {
+    const audit = (
+      await admin.agent
+        .get("/api/v1/audit-log")
+        .query({
+          document,
+          module: document.slice(0, 2),
+          from: "2020-01-01",
+          to: "2099-01-01",
+        })
+        .expect(200)
+    ).body;
+    assert(audit.meta.total > 0);
+    assert(
+      audit.data.every(
+        (e: { number: string }) => e.number === document && !("detail" in e),
+      ),
+    );
+  }
+  console.log(
+    "Independent approvals, delegation, shipment cancellation and cross-module audit passed.",
+  );
+  for (const c of [employee, reviewer, other, logistics, manager, admin])
+    await c.send("/api/v1/auth/logout", {}, 204);
 }

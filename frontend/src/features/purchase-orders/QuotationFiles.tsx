@@ -1,3 +1,4 @@
+import { confirmAction } from "../../components/ui/confirmAction";
 import { useState } from "react";
 import { date, type Order } from "./orders";
 export type Changes = { added: File[]; removed: string[] };
@@ -74,10 +75,12 @@ export function QuotationFiles({
                 {change && (
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={async () => {
                       if (
-                        window.confirm(
+                        await confirmAction(
+                          "Remove supplier quotation?",
                           "Remove " + f.name + " when you save this order?",
+                          "Remove",
                         )
                       )
                         change({ added, removed: [...removed, f.id!] });

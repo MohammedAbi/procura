@@ -1,3 +1,10 @@
+import { Link } from "react-router";
+import { DecimalInput } from "../../components/ui/DecimalInput";
+import {
+  confirmAction,
+  confirmDiscard,
+} from "../../components/ui/confirmAction";
+import { FieldHint } from "../../components/ui/FieldHint";
 import { DocumentLanguage } from "../../components/ui/DocumentLanguage";
 import { QuotationRecords } from "./QuotationRecords";
 import { useEffect, useRef, useState } from "react";
@@ -48,7 +55,23 @@ function LinkedOrders({ id }: { id: number }) {
           <ul>
             {orders.data.map((o) => (
               <li key={o.orderNumber}>
-                {o.orderNumber} · {statusName(o.status)}
+                {o.net !== undefined ? (
+                  <Link
+                    className="underline"
+                    to={
+                      "/purchase-orders?status=" +
+                      o.status +
+                      "&reference=" +
+                      o.orderNumber +
+                      (o.status === "DRAFT" ? "&allDrafts=1" : "")
+                    }
+                  >
+                    {o.orderNumber}
+                  </Link>
+                ) : (
+                  o.orderNumber
+                )}{" "}
+                · {statusName(o.status)}
                 {o.net !== undefined && (
                   <>
                     {" "}
@@ -69,6 +92,15 @@ function LinkedOrders({ id }: { id: number }) {
     </section>
   );
 }
+const hints: Partial<Record<keyof Draft, string>> = {
+  reference: "Use the customer’s enquiry or project number.",
+  validUntil: "Last day the customer can accept this offer.",
+  turnaround:
+    "Include the starting point, e.g. 5 working days from sample receipt.",
+  terms: "For example, payment within 30 days of the invoice date.",
+  description: "Describe the work, deliverables and any exclusions.",
+  comments: "Record pricing decisions or follow-up tasks here.",
+};
 export function QuotationDialog({
   choices,
   source,
@@ -115,21 +147,23 @@ export function QuotationDialog({
     mark(true);
     set({ ...data, ...patch });
   }
-  function confirmCurrency(next: string) {
+  async function confirmCurrency(next: string) {
     return (
       next === data.currency ||
       !data.lines.some((line) => Number(line.price) > 0) ||
-      window.confirm(
+      confirmAction(
+        "Change currency?",
         "Change currency from " +
           data.currency +
           " to " +
           next +
           "? Unit prices will keep their numeric values without conversion. Review every price before issuing.",
+        "Change Currency",
       )
     );
   }
-  function dismiss() {
-    if (!save.isPending && (!dirty || confirm("Discard unsaved changes?")))
+  async function dismiss() {
+    if (!save.isPending && (!dirty || (await confirmDiscard("quotation"))))
       close();
   }
   function change(i: number, k: keyof Line, value: string) {
@@ -143,10 +177,13 @@ export function QuotationDialog({
     max = 150,
     type = "text",
   ) {
+    const hint = hints[key];
+    const hintId = hint ? "qt-hint-" + key : undefined;
     return (
-      <label>
+      <label className="content-start">
         {label}
         <input
+          aria-describedby={hintId}
           name={key}
           type={type}
           required={type === "date"}
@@ -154,6 +191,7 @@ export function QuotationDialog({
           value={data[key]}
           onChange={(e) => update({ [key]: e.target.value })}
         />
+        {hint && hintId && <FieldHint id={hintId}>{hint}</FieldHint>}
       </label>
     );
   }
@@ -200,138 +238,150 @@ export function QuotationDialog({
             disabled={locked || save.isPending}
             className="min-w-0 grid gap-3"
           >
-            <div className="entry">
-              <label>
-                Customer *
-                <select
-                  required
-                  value={data.customerId || ""}
-                  onChange={(e) => {
-                    const c = choices.customers.find(
-                      (x) => x.id === Number(e.target.value),
-                    );
-                    if (!confirmCurrency(c?.currency ?? "NOK")) return;
-                    update({
-                      customerId: c?.id ?? 0,
-                      contact: c?.contacts[0]?.name ?? "",
-                      email: c?.contacts[0]?.email || c?.email || "",
-                      address: c
-                        ? [c.address, c.postalCode + " " + c.city, c.country]
-                            .filter((s) => s.trim())
-                            .join(", ")
-                        : "",
-                      currency: c?.currency ?? "NOK",
-                      terms: c?.paymentTerms ?? "",
-                      reference: "",
-                      limsJobs: "",
-                    });
-                  }}
-                >
-                  <option value="">Select customer</option>
-                  {source && !customer && data.customerId > 0 && (
-                    <option value={data.customerId}>
-                      {source.customerName} (inactive)
-                    </option>
-                  )}
-                  {choices.customers.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.number} ·{" "}
-                      {locked && c.id === source?.customerId
-                        ? source.customerName
-                        : c.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Contact Person
-                <input
-                  list="qt-contacts"
-                  value={data.contact}
-                  maxLength={150}
-                  onChange={(e) => {
-                    const name = e.target.value;
-                    const contact = customer?.contacts.find(
-                      (c) => c.name === name,
-                    );
-                    update({
-                      contact: name,
-                      email: contact
-                        ? contact.email || customer?.email || ""
-                        : data.email,
-                    });
-                  }}
-                />
-                <datalist id="qt-contacts">
-                  {customer?.contacts.map((c, i) => (
-                    <option key={i} value={c.name} />
-                  ))}
-                </datalist>
-              </label>
-              {field("email", "Email", 254, "email")}
-              {field("reference", "Customer Reference")}
-              {field("address", "Address", 500)}
-              <label>
-                Department *
-                <select
-                  required
-                  value={data.departmentId || ""}
-                  onChange={(e) =>
-                    update({ departmentId: Number(e.target.value) })
-                  }
-                >
-                  <option value="">Select department</option>
-                  {choices.departments.map((d) => (
-                    <option value={d.id} key={d.id}>
-                      {d.name}
-                    </option>
-                  ))}
-                  {source &&
-                    !choices.departments.some(
-                      (d) => d.id === source.departmentId,
-                    ) && (
-                      <option value={source.departmentId}>
-                        {source.department.name} (inactive)
+            <div className="grid items-start gap-3 md:grid-cols-3">
+              <div className="grid min-w-0 content-start gap-2">
+                <h2>Customer</h2>
+                <label>
+                  Customer *
+                  <select
+                    required
+                    value={data.customerId || ""}
+                    onChange={async (e) => {
+                      const c = choices.customers.find(
+                        (x) => x.id === Number(e.target.value),
+                      );
+                      if (!(await confirmCurrency(c?.currency ?? "NOK")))
+                        return;
+                      update({
+                        customerId: c?.id ?? 0,
+                        contact: c?.contacts[0]?.name ?? "",
+                        email: c?.contacts[0]?.email || c?.email || "",
+                        address: c
+                          ? [c.address, c.postalCode + " " + c.city, c.country]
+                              .filter((s) => s.trim())
+                              .join(", ")
+                          : "",
+                        currency: c?.currency ?? "NOK",
+                        terms: c?.paymentTerms ?? "",
+                        reference: "",
+                        limsJobs: "",
+                      });
+                    }}
+                  >
+                    <option value="">Select customer</option>
+                    {source && !customer && data.customerId > 0 && (
+                      <option value={data.customerId}>
+                        {source.customerName} (inactive)
                       </option>
                     )}
-                </select>
-              </label>
-              {field("issued", "Quotation Date", 10, "date")}
-              {field("validUntil", "Valid Until", 10, "date")}
-              {field("turnaround", "Turnaround Time", 120)}
-              {field("terms", "Payment Terms", 120)}
-              <DocumentLanguage
-                value={data.language}
-                change={(language) => update({ language })}
-              />
-              <label>
-                Currency
-                <select
-                  value={data.currency}
-                  onChange={(e) => {
-                    if (confirmCurrency(e.target.value))
-                      update({ currency: e.target.value });
-                  }}
-                >
-                  {Object.keys(currencies).map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
-                </select>
-              </label>
+                    {choices.customers.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.number} ·{" "}
+                        {locked && c.id === source?.customerId
+                          ? source.customerName
+                          : c.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Contact Person
+                  <input
+                    list="qt-contacts"
+                    value={data.contact}
+                    maxLength={150}
+                    onChange={(e) => {
+                      const name = e.target.value;
+                      const contact = customer?.contacts.find(
+                        (c) => c.name === name,
+                      );
+                      update({
+                        contact: name,
+                        email: contact
+                          ? contact.email || customer?.email || ""
+                          : data.email,
+                      });
+                    }}
+                  />
+                  <datalist id="qt-contacts">
+                    {customer?.contacts.map((c, i) => (
+                      <option key={i} value={c.name} />
+                    ))}
+                  </datalist>
+                </label>
+                {field("email", "Email", 254, "email")}
+                {field("address", "Address", 500)}
+              </div>
+              <div className="grid min-w-0 content-start gap-2">
+                <h2>Quotation Details</h2>
+                <label>
+                  Department *
+                  <select
+                    required
+                    value={data.departmentId || ""}
+                    onChange={(e) =>
+                      update({ departmentId: Number(e.target.value) })
+                    }
+                  >
+                    <option value="">Select department</option>
+                    {choices.departments.map((d) => (
+                      <option value={d.id} key={d.id}>
+                        {d.name}
+                      </option>
+                    ))}
+                    {source &&
+                      !choices.departments.some(
+                        (d) => d.id === source.departmentId,
+                      ) && (
+                        <option value={source.departmentId}>
+                          {source.department.name} (inactive)
+                        </option>
+                      )}
+                  </select>
+                </label>
+                {field("issued", "Quotation Date", 10, "date")}
+                {field("validUntil", "Valid Until", 10, "date")}
+                {field("reference", "Customer Reference")}
+              </div>
+              <div className="grid min-w-0 content-start gap-2">
+                <h2>Terms and Language</h2>
+                {field("turnaround", "Turnaround Time", 120)}
+                {field("terms", "Payment Terms", 120)}
+                <DocumentLanguage
+                  value={data.language}
+                  change={(language) => update({ language })}
+                />
+                <label>
+                  Currency
+                  <select
+                    value={data.currency}
+                    onChange={async (e) => {
+                      const currency = e.target.value;
+                      if (await confirmCurrency(currency)) update({ currency });
+                    }}
+                  >
+                    {Object.keys(currencies).map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
             </div>
-            <div className="grid sm:grid-cols-2 gap-3">
+            <div className="grid items-start sm:grid-cols-2 gap-3">
               {(["description", "comments"] as const).map((k) => (
                 <label key={k}>
                   {k === "description"
                     ? "Description (visible to customer)"
                     : "Internal Comments (staff only)"}
                   <textarea
+                    aria-describedby={"qt-hint-" + k}
                     name={k}
                     rows={3}
                     maxLength={4000}
                     value={data[k]}
                     onChange={(e) => update({ [k]: e.target.value })}
                   />
+                  <FieldHint id={"qt-hint-" + k}>{hints[k]!}</FieldHint>
                 </label>
               ))}
             </div>
@@ -374,34 +424,42 @@ export function QuotationDialog({
                     <tr key={i}>
                       {columns.map(([k, label, max]) => (
                         <td key={k} style={{ padding: 2 }}>
-                          <input
-                            className="w-full"
-                            style={{
-                              minWidth:
-                                k === "description" || k === "analysis"
-                                  ? 158
-                                  : 96,
-                            }}
-                            aria-label={label + " " + (i + 1)}
-                            type={max ? "text" : "number"}
-                            maxLength={max || undefined}
-                            min={k === "quantity" ? 0.001 : 0}
-                            step={k === "quantity" ? 0.001 : 0.01}
-                            max={
-                              k === "discount"
-                                ? 100
-                                : k === "quantity"
-                                  ? 999999999.999
-                                  : 9999999999.99
-                            }
-                            required={
-                              !max ||
-                              k === "unit" ||
-                              (k === "description" && !l.analysis.trim())
-                            }
-                            value={l[k]}
-                            onChange={(e) => change(i, k, e.target.value)}
-                          />
+                          {max ? (
+                            <input
+                              className="w-full"
+                              style={{
+                                minWidth:
+                                  k === "description" || k === "analysis"
+                                    ? 158
+                                    : 96,
+                              }}
+                              aria-label={label + " " + (i + 1)}
+                              maxLength={max}
+                              required={
+                                k === "unit" ||
+                                (k === "description" && !l.analysis.trim())
+                              }
+                              value={l[k]}
+                              onChange={(e) => change(i, k, e.target.value)}
+                            />
+                          ) : (
+                            <DecimalInput
+                              className="w-full min-w-24! text-right"
+                              aria-label={label + " " + (i + 1)}
+                              required
+                              min={k === "quantity" ? 1 : 0}
+                              places={k === "quantity" ? 0 : 2}
+                              max={
+                                k === "discount"
+                                  ? 100
+                                  : k === "quantity"
+                                    ? 999999999
+                                    : 9999999999.99
+                              }
+                              value={l[k]}
+                              onValue={(v) => change(i, k, v)}
+                            />
+                          )}
                         </td>
                       ))}
                       <td style={{ textAlign: "right" }}>{money(amount(l))}</td>

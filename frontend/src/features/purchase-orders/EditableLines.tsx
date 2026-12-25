@@ -1,5 +1,12 @@
+import { DecimalInput } from "../../components/ui/DecimalInput";
+import { confirmAction } from "../../components/ui/confirmAction";
 import { useState } from "react";
-import { useFieldArray, useFormContext, useWatch } from "react-hook-form";
+import {
+  Controller,
+  useFieldArray,
+  useFormContext,
+  useWatch,
+} from "react-hook-form";
 import { blankLine } from "./drafts";
 import { date, money, type Order } from "./orders";
 import { useRates, formatRate } from "../registers/exchangeRates";
@@ -35,8 +42,16 @@ export function EditableLines({ readonly }: { readonly: boolean }) {
     : (saved?.rate ?? null);
   const period = live ? query.data?.month + "-01" : (saved?.rateDate ?? "");
   const sums = totals(lines, rate ?? 0);
-  function erase(all: boolean) {
-    if (all && !window.confirm("Delete all order lines?")) return;
+  async function erase(all: boolean) {
+    if (
+      all &&
+      !(await confirmAction(
+        "Delete all order lines?",
+        "This will clear every line in the order.",
+        "Delete All",
+      ))
+    )
+      return;
     remove(all ? undefined : indexes);
     select([]);
   }
@@ -170,16 +185,25 @@ export function EditableLines({ readonly }: { readonly: boolean }) {
                     />
                   </td>
                   <td>
-                    <input
-                      aria-label={label("Quantity")}
-                      required
-                      type="number"
-                      min="0.001"
-                      max="999999"
-                      step="0.001"
-                      {...register(`lines.${i}.quantity`, {
-                        valueAsNumber: true,
-                      })}
+                    <Controller
+                      control={control}
+                      name={`lines.${i}.quantity`}
+                      render={({ field }) => (
+                        <DecimalInput
+                          name={field.name}
+                          ref={field.ref}
+                          value={field.value}
+                          onBlur={field.onBlur}
+                          onValue={(v) =>
+                            field.onChange(v === "" ? NaN : Number(v))
+                          }
+                          required
+                          aria-label={label("Quantity")}
+                          min={1}
+                          max={999999}
+                          places={0}
+                        />
+                      )}
                     />
                   </td>
                   <td>
@@ -190,28 +214,44 @@ export function EditableLines({ readonly }: { readonly: boolean }) {
                     />
                   </td>
                   <td>
-                    <input
-                      aria-label={label("Unit Price")}
-                      required
-                      type="number"
-                      min="0"
-                      max="9999999999.99"
-                      step="0.01"
-                      {...register(`lines.${i}.price`, { valueAsNumber: true })}
+                    <Controller
+                      control={control}
+                      name={`lines.${i}.price`}
+                      render={({ field }) => (
+                        <DecimalInput
+                          name={field.name}
+                          ref={field.ref}
+                          value={field.value}
+                          onBlur={field.onBlur}
+                          onValue={(v) =>
+                            field.onChange(v === "" ? NaN : Number(v))
+                          }
+                          required
+                          aria-label={label("Unit Price")}
+                          max={9999999999.99}
+                        />
+                      )}
                     />
                   </td>
                   {visible && (
                     <td>
-                      <input
-                        aria-label={label("Discount")}
-                        required
-                        type="number"
-                        min="0"
-                        max="100"
-                        step="0.01"
-                        {...register(`lines.${i}.discount`, {
-                          valueAsNumber: true,
-                        })}
+                      <Controller
+                        control={control}
+                        name={`lines.${i}.discount`}
+                        render={({ field }) => (
+                          <DecimalInput
+                            name={field.name}
+                            ref={field.ref}
+                            value={field.value}
+                            onBlur={field.onBlur}
+                            onValue={(v) =>
+                              field.onChange(v === "" ? NaN : Number(v))
+                            }
+                            required
+                            aria-label={label("Discount")}
+                            max={100}
+                          />
+                        )}
                       />
                     </td>
                   )}

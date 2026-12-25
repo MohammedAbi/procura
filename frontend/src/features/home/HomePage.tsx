@@ -1,5 +1,9 @@
+import { accessMessage } from "../../app/config/navigation";
 import { useSession } from "../../app/providers/session";
 import {
+  LockKeyhole,
+  ArrowRight,
+  UserRound,
   BookOpen,
   FileText,
   FlaskConical,
@@ -43,53 +47,96 @@ export function HomePage() {
   const company = query.data?.value;
   const { user, signOut, busy } = useSession();
   return (
-    <div className="flex flex-1 flex-col gap-6">
-      <title>Home · Procura</title>
-      <h1 className="sr-only">Home</h1>
-      <div className="flex items-start gap-3 sm:p-2">
-        {company ? (
-          <>
-            {company.logo ? (
-              <img
-                src={company.logo}
-                alt=""
-                className="max-h-16 max-w-28 object-contain"
-              />
+    <div className="flex flex-1 flex-col gap-4">
+      <section className="my-auto rounded-panel border border-strong bg-surface">
+        <title>Home · Procura</title>
+        <h1 className="sr-only">Home</h1>
+        <div className="flex flex-wrap items-center justify-between gap-4 px-4 pt-4 sm:px-6 sm:pt-6">
+          <div className="flex min-w-0 items-center gap-3">
+            {company ? (
+              <>
+                {company.logo ? (
+                  <img
+                    src={company.logo}
+                    alt=""
+                    className="max-h-16 max-w-28 object-contain"
+                  />
+                ) : (
+                  <FlaskConical size={36} className="shrink-0" aria-hidden />
+                )}
+                <div className="min-w-0 wrap-anywhere">
+                  <p className="text-title font-semibold">{company.name}</p>
+                  <p className="text-label text-secondary">
+                    {company.address}
+                    <br />
+                    {company.postalCode} {company.city}, {company.country}
+                  </p>
+                </div>
+              </>
             ) : (
-              <FlaskConical size={36} className="shrink-0" aria-hidden />
+              <span role="status">
+                {query.error?.message ?? "Loading company…"}
+              </span>
             )}
-            <div className="min-w-0 wrap-anywhere">
-              <p className="font-semibold">{company.name}</p>
-              <p className="text-label text-secondary">
-                {company.address}
-                <br />
-                {company.postalCode} {company.city}, {company.country}
-              </p>
+          </div>
+          <div className="flex min-w-0 items-center gap-2 text-label">
+            <UserRound
+              size={18}
+              aria-hidden
+              className="shrink-0 text-secondary"
+            />
+            <div className="wrap-anywhere">
+              <p className="font-semibold">{user.displayName}</p>
+              <p className="text-secondary">{user.department.name}</p>
             </div>
-          </>
-        ) : (
-          <span role="status">
-            {query.error?.message ?? "Loading company…"}
-          </span>
-        )}
-      </div>
-      <nav
-        aria-label="Modules"
-        className="m-auto grid w-full max-w-5xl auto-rows-fr gap-4 md:grid-cols-3"
-      >
-        {modules.map(({ path, title, description, icon: Icon }) => (
-          <Link
-            key={path}
-            to={path}
-            className="flex flex-col items-center justify-center gap-2 rounded-panel border border-strong bg-toolbar p-4 text-center hover:border-focus hover:bg-navigation md:p-6"
-          >
-            <Icon size={28} strokeWidth={1.75} aria-hidden />
-            <span className="font-semibold">{title}</span>
-            <span className="text-label text-secondary">{description}</span>
-          </Link>
-        ))}
-      </nav>
-      <footer className="flex flex-wrap items-center gap-1 border-t border-line pt-2 text-label">
+          </div>
+        </div>
+        <nav
+          aria-label="Modules"
+          className="grid auto-rows-fr gap-3 p-4 sm:p-6 md:grid-cols-3"
+        >
+          {modules.map(({ path, title, description, icon: Icon }) => {
+            const reason = accessMessage(path, user.permissions);
+            const content = (
+              <>
+                <span className="flex items-center justify-between pb-1 text-secondary">
+                  <Icon size={26} strokeWidth={1.75} aria-hidden />
+                  {reason ? (
+                    <LockKeyhole size={16} aria-hidden />
+                  ) : (
+                    <ArrowRight size={18} aria-hidden />
+                  )}
+                </span>
+                <span className="text-title font-semibold">{title}</span>
+                <span className="text-label text-secondary">
+                  {reason || description}
+                </span>
+              </>
+            );
+            const style =
+              "flex flex-col justify-center gap-2 rounded-panel border border-strong bg-toolbar p-4 md:min-h-40 lg:p-6";
+            return reason ? (
+              <span
+                key={path}
+                role="link"
+                aria-disabled="true"
+                className={style + " cursor-not-allowed text-secondary"}
+              >
+                {content}
+              </span>
+            ) : (
+              <Link
+                key={path}
+                to={path}
+                className={style + " hover:border-focus hover:bg-navigation"}
+              >
+                {content}
+              </Link>
+            );
+          })}
+        </nav>
+      </section>
+      <footer className="flex flex-wrap items-center gap-1 rounded-panel border border-strong bg-toolbar px-2 py-2 text-label sm:px-3">
         <button type="button" className={action} popoverTarget="about">
           <Info size={16} aria-hidden />
           About
@@ -99,16 +146,9 @@ export function HomePage() {
           Internal purchasing, customer quotations and shipment management for{" "}
           {company?.name ?? "your company"}.
         </aside>
-        <button type="button" className={action} popoverTarget="manual">
-          <BookOpen size={16} aria-hidden />
-          User Manual
-        </button>
-        <aside popover="auto" id="manual" className={panel}>
-          <h2 className="mb-2 font-semibold">User Manual</h2>
-          Choose a module to open its section. Select Home to return to the
-          launcher. Use Tab to move between controls and Enter to activate one.
-          Press Escape to close this guide.
-        </aside>
+        <Link className={action + " hover:bg-navigation"} to="/help">
+          <BookOpen size={16} aria-hidden /> User Manual
+        </Link>
         <button
           type="button"
           className={action + " sm:ms-auto"}

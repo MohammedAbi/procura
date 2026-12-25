@@ -1,3 +1,4 @@
+import { confirmDiscard } from "../../components/ui/confirmAction";
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
@@ -96,11 +97,10 @@ function CompanyDialog(
     el.showModal();
     return () => el.close();
   }, []);
-  function dismiss() {
+  async function dismiss() {
     if (
       !save.isPending &&
-      (!isDirty ||
-        confirm("Discard unsaved " + kind.toLowerCase() + " changes?"))
+      (!isDirty || (await confirmDiscard(kind.toLowerCase())))
     )
       close();
   }

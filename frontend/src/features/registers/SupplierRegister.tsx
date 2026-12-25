@@ -1,3 +1,4 @@
+import { confirmAction } from "../../components/ui/confirmAction";
 import { ApprovalDialog } from "./ApprovalDialog";
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -220,9 +221,10 @@ export default function Suppliers() {
                   <td>
                     <button
                       disabled={change.isPending}
-                      onClick={() => {
+                      onClick={async () => {
                         if (
-                          confirm(
+                          await confirmAction(
+                            "Confirm changes",
                             (s.active ? "Deactivate " : "Reactivate ") +
                               s.name +
                               "?",

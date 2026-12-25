@@ -75,6 +75,7 @@ export function shipmentRoutes(db: Database, production: boolean) {
       OR: search
         ? [
             { number: contains },
+            { purpose: contains },
             { company: contains },
             { contact: contains },
             { description: contains },

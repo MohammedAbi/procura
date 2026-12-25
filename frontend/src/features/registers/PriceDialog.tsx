@@ -1,3 +1,5 @@
+import { confirmAction } from "../../components/ui/confirmAction";
+import { DecimalInput } from "../../components/ui/DecimalInput";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useSession } from "../../app/providers/session";
@@ -38,17 +40,21 @@ export function PriceDialog({
       writePrice(record ? "/" + record.id : "", {
         ...(record ? { version: record.version } : { supplierId, productId }),
         currency: form.get("currency"),
-        price: form.get("price"),
-        discount: form.get("discount"),
+        price: String(form.get("price")).replace(",", "."),
+        discount: String(form.get("discount")).replace(",", "."),
         validFrom: form.get("validFrom"),
         validUntil: form.get("validUntil") || null,
       }),
     onSuccess: (data) => close(data.id),
   });
-  function dismiss() {
+  async function dismiss() {
     if (
       !save.isPending &&
-      (!dirty || confirm("Discard unsaved price changes?"))
+      (!dirty ||
+        (await confirmAction(
+          "Confirm changes",
+          "Discard unsaved price changes?",
+        )))
     )
       close();
   }
@@ -144,14 +150,11 @@ export function PriceDialog({
             )}
             <label>
               Purchase Price
-              <input
-                name="price"
-                type="number"
-                min="0"
-                max="9999999999.99"
-                step="0.01"
+              <DecimalInput
                 required
-                defaultValue={record?.price}
+                name="price"
+                max={9999999999.99}
+                value={record?.price}
               />
             </label>
             <label>
@@ -168,14 +171,11 @@ export function PriceDialog({
             </label>
             <label>
               Discount (%)
-              <input
-                type="number"
-                name="discount"
+              <DecimalInput
                 required
-                min="0"
-                max="100"
-                step="0.01"
-                defaultValue={record?.discount ?? "0"}
+                name="discount"
+                max={100}
+                value={record?.discount ?? "0"}
               />
             </label>
             <div className="hidden sm:block" />

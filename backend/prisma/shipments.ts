@@ -18,6 +18,7 @@ export async function seedShipments(tx: Tx) {
   });
   const actor = {
     ...user,
+    approvalDepartments: [],
     roles: ["LOGISTICS" as const],
     permissions: ["shipments.manage"],
   };
@@ -79,6 +80,7 @@ export async function seedShipments(tx: Tx) {
     const stage = Math.floor(i / 3);
     const description = contents[(i + stage) % 5]!;
     const data: Draft = {
+      purpose: "Other",
       language: "en",
       sender: "Fjordvik Laboratory Services AS",
       senderAddress: "Prøveveien 12, 4021 Stavanger, Norway",

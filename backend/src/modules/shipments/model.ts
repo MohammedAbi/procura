@@ -35,6 +35,17 @@ const parcel = z.strictObject({
 });
 export const draft = z.strictObject({
   departmentId: id,
+  purpose: z
+    .enum([
+      "External Analysis",
+      "Sample Return",
+      "Equipment Calibration",
+      "Supplier Return",
+      "Customer Delivery",
+      "Documents",
+      "Other",
+    ])
+    .default("Other"),
   orderId: id.nullable(),
   language: z.enum(["en", "nb"]).default("en"),
   sender: text(200),
@@ -102,7 +113,7 @@ export type Tx = Prisma.TransactionClient;
 export const include = {
   creator: { select: { username: true } },
   department: { select: { name: true } },
-  order: { select: { orderNumber: true } },
+  order: { select: { orderNumber: true, status: true } },
   packages: { orderBy: { position: "asc" } },
   documents: {
     orderBy: { createdAt: "desc" },

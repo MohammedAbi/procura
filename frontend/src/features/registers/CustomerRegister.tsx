@@ -1,3 +1,4 @@
+import { confirmAction } from "../../components/ui/confirmAction";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Plus, RefreshCw, ArrowDown, ArrowUp } from "lucide-react";
@@ -160,9 +161,10 @@ export default function Customers() {
                   <button
                     disabled={change.isPending}
                     onDoubleClick={(e) => e.stopPropagation()}
-                    onClick={() => {
+                    onClick={async () => {
                       if (
-                        confirm(
+                        await confirmAction(
+                          "Confirm changes",
                           (c.active ? "Deactivate " : "Reactivate ") +
                             c.name +
                             "?",

@@ -29,10 +29,12 @@ export function external(s: Row) {
       description: p.description,
       sampleId: p.sampleId,
       quantity: p.quantity,
-      weight: p.weight?.toString(),
+      weight: p.weight?.toString().replace(".", ","),
       unit: p.unit,
       reference: p.reference,
-      dimensions: [p.length, p.width, p.height].join(" × "),
+      dimensions: [p.length, p.width, p.height]
+        .join(" × ")
+        .replaceAll(".", ","),
     })),
   };
 }
@@ -187,7 +189,7 @@ export function render(
     text(
       s.packages.length +
         (nb ? " kolli · " : " package(s) · ") +
-        s.totalKg +
+        s.totalKg?.replace(".", ",") +
         (nb ? " kg totalt" : " kg total"),
       11,
       true,

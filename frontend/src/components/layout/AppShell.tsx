@@ -1,11 +1,12 @@
 import { useSession } from "../../app/providers/session";
 import { Layers, CircleHelp } from "lucide-react";
 import { Link, Outlet, matchPath, useLocation } from "react-router";
-import { navigation } from "../../app/config/navigation";
+import { accessMessage, navigation } from "../../app/config/navigation";
 
 export function AppShell() {
   const { user, signOut, busy } = useSession();
   const { pathname } = useLocation();
+  const home = pathname === "/";
   const current = navigation.find(({ path }) => matchPath(path, pathname));
   const showModules =
     current?.group === "module" || current?.path === "/administration";
@@ -14,8 +15,21 @@ export function AppShell() {
     return group === "shared" || showModules;
   });
   return (
-    <div className="flex min-h-dvh flex-col">
-      <header className="flex flex-wrap items-center gap-x-6 border-b border-strong bg-navigation px-4">
+    <div
+      className={
+        home
+          ? "mx-auto flex min-h-dvh w-full max-w-6xl flex-col gap-4 px-2 py-2 sm:px-6 sm:py-4"
+          : "flex min-h-dvh flex-col"
+      }
+    >
+      <header
+        className={
+          "flex flex-wrap items-center border-strong bg-navigation px-4 " +
+          (home
+            ? "gap-x-3 rounded-panel border sm:gap-x-6"
+            : "gap-x-6 border-b")
+        }
+      >
         <span className="flex items-center gap-2 h-12 text-title font-semibold">
           <Layers size={21} aria-hidden />
           Procura
@@ -34,6 +48,20 @@ export function AppShell() {
                 {title}
               </>
             );
+            const reason = accessMessage(path, user.permissions);
+            if (reason)
+              return (
+                <span
+                  key={path}
+                  role="link"
+                  title={reason}
+                  aria-label={title + " · " + reason}
+                  aria-disabled="true"
+                  className={style + " text-secondary cursor-not-allowed"}
+                >
+                  {label}
+                </span>
+              );
             return path === current?.path ? (
               <span
                 key={path}
@@ -45,7 +73,11 @@ export function AppShell() {
             ) : (
               <Link
                 key={path}
-                to={path}
+                to={
+                  path === "/help" && current && current.path !== "/"
+                    ? "/help?topic=" + current.path.slice(1)
+                    : path
+                }
                 className={style + " border-transparent hover:bg-hover"}
               >
                 {label}
@@ -53,7 +85,7 @@ export function AppShell() {
             );
           })}
         </nav>
-        {current?.path !== "/" && (
+        {!home && (
           <div className="flex items-center gap-3 text-support">
             <span>
               {user.displayName} · {user.department.name}
@@ -68,7 +100,9 @@ export function AppShell() {
           </div>
         )}
       </header>
-      <main className="flex flex-1 flex-col p-4">
+      <main
+        className={home ? "flex flex-1 flex-col" : "flex flex-1 flex-col p-4"}
+      >
         <Outlet />
       </main>
     </div>

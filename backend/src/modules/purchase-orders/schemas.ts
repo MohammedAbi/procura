@@ -30,7 +30,12 @@ const amount = (places: number, digits: number) =>
           ),
         ),
     );
-const quantity = amount(3, 9).refine((s) => /[1-9]/.test(s));
+const quantity = z
+  .union([z.string(), z.number()])
+  .transform(String)
+  .pipe(
+    z.string().regex(/^[1-9][0-9]{0,8}$/, "Enter a positive whole quantity."),
+  );
 const job = text(80).min(1);
 const details = z
   .strictObject({

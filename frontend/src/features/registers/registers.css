@@ -64,3 +64,22 @@
 .supplier-dialog::backdrop {
   background: rgb(33 37 41 / 28%);
 }
+
+.register .audit-log {
+  th {
+    @apply h-7;
+  }
+  td {
+    @apply h-6 text-support;
+  }
+  th:first-child,
+  td:first-child:not([colspan]) {
+    @apply w-8 px-0 text-center;
+  }
+  th button {
+    @apply h-6;
+  }
+  td button {
+    @apply h-6 w-6 align-middle;
+  }
+}

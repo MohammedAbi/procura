@@ -248,10 +248,18 @@ paths:
           $ref: "#/components/responses/Error"
   /audit-log:
     get:
-      summary: Read audit summaries in descending ID order
+      summary: Read audit summaries by event time with event ID as the tie-breaker
       description: Requires audit.read. Returns actor username, action, timestamp, order number and status when applicable. Excludes event details.
       security: [{ session: [] }]
       parameters:
+        - { name: direction, in: query, schema: { type: string, enum: [asc, desc], default: desc } }
+        - { name: document, in: query, schema: { type: string }, description: Exact PO or QT or SH number. Digits alone identify a PO. }
+        - { name: module, in: query, schema: { enum: [PO, QT, SH] } }
+        - { name: actor, in: query, schema: { type: string }, description: Actor username }
+        - { name: department, in: query, schema: { type: string }, description: Current department of the actor }
+        - { name: action, in: query, schema: { type: string } }
+        - { name: from, in: query, schema: { type: string, format: date }, description: Inclusive Oslo date }
+        - { name: to, in: query, schema: { type: string, format: date }, description: Inclusive Oslo date }
         - name: orderNumber
           in: query
           description: Match an exact purchase order before pagination. PO00013 and 13 are equivalent.
@@ -579,6 +587,94 @@ paths:
       responses:
         "200":
           description: Saved product including id, version, active and supplier links in data.
+        default:
+          $ref: "#/components/responses/Error"
+  /approval-policies:
+    get:
+      summary: List departments with current approvers and assignment choices
+      description: Requires departments.manage
+      security: [{ session: [] }]
+      responses:
+        "200":
+          description: Department coverage and eligible users
+        default:
+          $ref: "#/components/responses/Error"
+  "/approval-policies/{id}":
+    post:
+      summary: Set department approval assignments with departments.manage
+      security: [{ session: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: integer, minimum: 1 } }
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, active, primaryId, alternateId, delegateId, until]
+              properties:
+                version: { type: integer, minimum: 0, description: Zero for first assignment }
+                active: { type: boolean }
+                primaryId: { type: integer, minimum: 1 }
+                alternateId: { type: [integer, "null"], minimum: 1 }
+                delegateId: { type: [integer, "null"], minimum: 1 }
+                until: { type: [string, "null"], format: date, description: Inclusive Oslo end date for delegate }
+      responses:
+        "200":
+          description: Saved assignment
+        default:
+          $ref: "#/components/responses/Error"
+  "/purchase-orders/{id}/supporting-files":
+    post:
+      summary: Upload internal PDFs or remove one by ID
+      security: [{ session: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: integer, minimum: 1 } }
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [version, action, category, uploads]
+                  additionalProperties: false
+                  properties:
+                    version: { type: integer, minimum: 1 }
+                    action: { const: upload }
+                    category: { enum: [Order Confirmation, Delivery Note, Invoice, Analysis Report, Packing List, Other] }
+                    uploads: { $ref: "#/components/schemas/SupportingPdfs", minItems: 1 }
+                - type: object
+                  required: [version, action, fileId]
+                  additionalProperties: false
+                  properties:
+                    version: { type: integer, minimum: 1 }
+                    action: { const: remove }
+                    fileId: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Change recorded and audited
+        default:
+          $ref: "#/components/responses/Error"
+  "/purchase-orders/{id}/supporting-files/{fileId}":
+    get:
+      summary: Open or download an internal PO attachment
+      security: [{ session: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: integer, minimum: 1 } }
+        - { in: path, name: fileId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: download, schema: { type: string, enum: ["1"] } }
+      responses:
+        "200":
+          description: PDF visible to the current user
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
         default:
           $ref: "#/components/responses/Error"
   /departments:
@@ -1923,12 +2019,17 @@ components:
       schema:
         type: string
   schemas:
+    WholeQuantity:
+      oneOf:
+        - { type: integer, minimum: 1, maximum: 999999999 }
+        - { type: string, pattern: '^[1-9][0-9]{0,8}$' }
     ShipmentDraft:
       type: object
       additionalProperties: false
       description: Supply all fields. Optional text, dates and decimal inputs use empty strings when unset. Dates are YYYY-MM-DD. Packed weights use up to three decimal places and dimensions in cm use two.
       required: [departmentId, orderId, shippingDate, expected, currency, cost, packages, sender, senderAddress, company, contact, address, postalCode, city, country, telephone, email, carrier, method, tracking, description, handling, lims, comments]
       properties:
+        purpose: { type: string, enum: [External Analysis, Sample Return, Equipment Calibration, Supplier Return, Customer Delivery, Documents, Other], default: Other }
         language: { enum: [en, nb], default: en }
         departmentId: { type: integer, minimum: 1 }
         orderId: { type: [integer, "null"], minimum: 1 }
@@ -2493,10 +2594,7 @@ components:
           items:
             type: object
             properties:
-              quantity:
-                type:
-                  - string
-                  - number
+              quantity: { $ref: "#/components/schemas/WholeQuantity" }
               price:
                 type:
                   - string
@@ -2624,10 +2722,7 @@ components:
           items:
             type: object
             properties:
-              quantity:
-                type:
-                  - string
-                  - number
+              quantity: { $ref: "#/components/schemas/WholeQuantity" }
               price:
                 type:
                   - string
@@ -3601,10 +3696,7 @@ components:
               unit:
                 type: string
                 maxLength: 40
-              quantity:
-                type:
-                  - string
-                  - number
+              quantity: { $ref: "#/components/schemas/WholeQuantity" }
               price:
                 type:
                   - string
@@ -3877,10 +3969,7 @@ components:
         unit:
           type: string
           maxLength: 40
-        quantity:
-          type:
-            - string
-            - number
+        quantity: { $ref: "#/components/schemas/WholeQuantity" }
         price:
           type:
             - string
@@ -3914,10 +4003,7 @@ components:
         unit:
           type: string
           maxLength: 40
-        quantity:
-          type:
-            - string
-            - number
+        quantity: { $ref: "#/components/schemas/WholeQuantity" }
         price:
           type:
             - string
@@ -3987,10 +4073,7 @@ components:
                 type: integer
                 exclusiveMinimum: 0
                 maximum: 2147483647
-              quantity:
-                type:
-                  - string
-                  - number
+              quantity: { $ref: "#/components/schemas/WholeQuantity" }
             required:
               - lineId
               - quantity
@@ -4030,10 +4113,7 @@ components:
           type: string
           minLength: 1
           maxLength: 1000
-        quantity:
-          type:
-            - string
-            - number
+        quantity: { $ref: "#/components/schemas/WholeQuantity" }
       required:
         - version
         - reason
@@ -4061,10 +4141,7 @@ components:
                 type: integer
                 exclusiveMinimum: 0
                 maximum: 2147483647
-              quantity:
-                type:
-                  - string
-                  - number
+              quantity: { $ref: "#/components/schemas/WholeQuantity" }
             required:
               - receiptId
               - quantity

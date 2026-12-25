@@ -32,6 +32,7 @@ const contactFields = {
 };
 export const blank = () => ({
   ...contactFields,
+  purpose: "Other",
   language: "en" as "en" | "nb",
   sender: "",
   senderAddress: "",
@@ -60,7 +61,7 @@ export type Shipment = Draft & {
   status: Status;
   creator: Person;
   department: { name: string };
-  order: { orderNumber: string } | null;
+  order: { orderNumber: string; status: string } | null;
   totalKg: string | null;
   delivered: string;
   overdue: boolean;

@@ -1,3 +1,4 @@
+import { confirmAction } from "../../components/ui/confirmAction";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Plus, RefreshCw, ArrowUp, ArrowDown } from "lucide-react";
@@ -192,9 +193,10 @@ export default function ProductRegister() {
                   <td>
                     <button
                       disabled={toggle.isPending}
-                      onClick={() => {
+                      onClick={async () => {
                         if (
-                          confirm(
+                          await confirmAction(
+                            "Confirm changes",
                             (p.active ? "Deactivate " : "Reactivate ") +
                               p.code +
                               "?",

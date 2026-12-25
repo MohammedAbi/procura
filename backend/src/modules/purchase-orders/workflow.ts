@@ -1,3 +1,4 @@
+import { approvers } from "../departments/approvals.js";
 import { rateFor } from "../rates/service.js";
 import {
   amounts,
@@ -77,6 +78,7 @@ export async function transition(
             (l) =>
               l.description.trim() &&
               l.unit.trim() &&
+              l.quantity.isInteger() &&
               l.quantity.gt(0) &&
               l.price.gte(0) &&
               l.discount.gte(0) &&
@@ -87,6 +89,13 @@ export async function transition(
       check(
         active.every((l) => l.vatCode && l.vatAmount !== null),
         "Select VAT for every active order line.",
+      );
+      await tx.$queryRaw`SELECT id FROM Department WHERE id=${o.departmentId} FOR UPDATE`;
+      check(
+        (await approvers(tx, o.departmentId!)).some(
+          (u) => u.id !== o.creatorId,
+        ),
+        "No other active approver for this department. Save your draft and contact Administration.",
       );
       const snapshot = await rateFor(tx, o.currency, o);
       check(
@@ -110,7 +119,8 @@ export async function transition(
     case "return":
       allow(
         !owner &&
-          a.department.id === o.departmentId &&
+          o.departmentId !== null &&
+          (await approvers(tx, o.departmentId)).some((u) => u.id === a.id) &&
           a.permissions.includes("orders.approve.department"),
       );
       check(
@@ -135,6 +145,14 @@ export async function transition(
         "Cannot cancel this order while receipts are active or the order is closed.",
       );
       check(reason, "Enter a cancellation reason.");
+      check(
+        !(
+          await tx.$queryRaw<
+            { id: number }[]
+          >`SELECT id FROM Shipment WHERE orderId=${o.id} AND status IN ('DRAFT','READY','SHIPPED') FOR UPDATE`
+        ).length,
+        "An active shipment is linked. Ask Logistics to unlink or cancel unshipped records, or complete delivery first.",
+      );
       await tx.purchaseOrder.update({
         where,
         data: { status: "CANCELLED", cancellation: reason },

@@ -4,6 +4,7 @@ import sharp from "sharp";
 import {
   checkCustomers,
   checkOrders,
+  checkLinkedWorkflows,
   checkRates,
 } from "./orders.integration.js";
 import assert from "node:assert/strict";
@@ -197,6 +198,16 @@ async function check() {
   const events = await admin.get("/api/v1/audit-log?pageSize=1").expect(200);
   assert.ok(events.body.meta.total > 0);
   assert.equal("detail" in events.body.data[0], false);
+  for (const direction of ["asc", "desc"]) {
+    const path = "/api/v1/audit-log?pageSize=1&direction=" + direction;
+    const first = (await admin.get(path).expect(200)).body.data[0];
+    const second = (await admin.get(path + "&page=2").expect(200)).body.data[0];
+    const delta =
+      Date.parse(first.createdAt) - Date.parse(second.createdAt) ||
+      first.id - second.id;
+    assert(direction === "asc" ? delta < 0 : delta > 0);
+  }
+  await admin.get("/api/v1/audit-log?direction=invalid").expect(400);
   await admin.get("/api/v1/audit-log?pageSize=101").expect(400);
 
   assert(!JSON.stringify(users.body).includes("password"));
@@ -238,6 +249,13 @@ try {
   const orders = createApp(config, orderDb);
   try {
     const data = await checkOrders(orders.app, orderDb, origin, password);
+    const linkedDb = database(config.DATABASE_URL);
+    const linked = createApp(config, linkedDb);
+    try {
+      await checkLinkedWorkflows(linked.app, linkedDb, origin, password, data);
+    } finally {
+      await linked.store.shutdown();
+    }
     const rateDb = database(config.DATABASE_URL);
     const rates = createApp(config, rateDb);
     try {

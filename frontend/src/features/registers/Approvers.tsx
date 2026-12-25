@@ -1,0 +1,158 @@
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { api, client } from "../../services/http";
+import { useState } from "react";
+type Policy = {
+  version: number;
+  primaryId: number;
+  alternateId: number | null;
+  delegateId: number | null;
+  until: string | null;
+  active: boolean;
+};
+type Coverage = {
+  users: { id: number; username: string; displayName: string }[];
+  departments: {
+    id: number;
+    name: string;
+    approval: Policy | null;
+    eligible: string[];
+  }[];
+};
+export function Approvers() {
+  const path = "/approval-policies";
+  const [notice, setNotice] = useState("");
+  const [selected, select] = useState("");
+  const query = useQuery({
+    queryKey: ["departments", "approval"],
+    queryFn: async () => (await api<{ data: Coverage }>(path)).data,
+  });
+  const dept =
+    query.data?.departments.find((d) => String(d.id) === selected) ??
+    query.data?.departments[0];
+  const policy = dept?.approval;
+  const save = useMutation({
+    mutationFn: async (form: FormData) => {
+      if (!dept) return;
+      setNotice("");
+      await api(path + "/" + dept.id, {
+        version: policy?.version ?? 0,
+        active: form.has("active"),
+        primaryId: Number(form.get("primaryId")),
+        alternateId: Number(form.get("alternateId")) || null,
+        delegateId: Number(form.get("delegateId")) || null,
+        until: form.get("until") || null,
+      });
+      await Promise.all(
+        ["departments", "orders", "session"].map((key) =>
+          client.invalidateQueries({ queryKey: [key] }),
+        ),
+      );
+      setNotice("Saved approval assignments for " + dept.name + ".");
+    },
+  });
+  const gaps = query.data?.departments
+    .filter((d) => !d.eligible.length)
+    .map((d) => d.name);
+  return (
+    <details className="border-b border-line p-3">
+      <summary className="cursor-pointer font-semibold">
+        PO Approvers{" "}
+        {gaps?.length ? " · Departments without coverage: " + gaps.length : ""}
+      </summary>
+      {gaps?.length ? (
+        <p className="max-h-20 overflow-auto">
+          No approver assigned in {gaps.join(", ")}.
+        </p>
+      ) : null}
+      <p className="my-2">
+        Active assignments replace the department default. Only existing
+        approvers can be assigned. An alternate can review immediately. A
+        delegate can review through the selected date in Oslo. Nobody can
+        approve their own order.
+      </p>
+      {dept && (
+        <>
+          <label className="max-w-sm">
+            Department
+            <select
+              value={dept.id}
+              disabled={save.isPending}
+              onChange={(e) => {
+                select(e.target.value);
+                save.reset();
+                setNotice("");
+              }}
+            >
+              {query.data?.departments.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="my-2">
+            Eligible now · {dept.eligible.join(", ") || "None"}
+            {dept.eligible.length === 1 &&
+              " · Add an alternate for this approver’s own orders."}
+          </p>
+          <form
+            key={dept.id + "-" + policy?.version}
+            onSubmit={(e) => {
+              e.preventDefault();
+              save.mutate(new FormData(e.currentTarget));
+            }}
+          >
+            <fieldset disabled={save.isPending} className="entry">
+              {(["primaryId", "alternateId", "delegateId"] as const).map(
+                (key, i) => (
+                  <label key={key}>
+                    {
+                      [
+                        "Primary approver",
+                        "Alternate approver",
+                        "Temporary delegate",
+                      ][i]
+                    }
+                    <select
+                      name={key}
+                      defaultValue={policy?.[key] ?? ""}
+                      required={!i}
+                    >
+                      <option value="">{i ? "None" : "Select approver"}</option>
+                      {query.data?.users.map((u) => (
+                        <option value={u.id} key={u.id}>
+                          {u.username} · {u.displayName}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ),
+              )}
+              <label>
+                Delegate through
+                <input
+                  type="date"
+                  name="until"
+                  defaultValue={policy?.until?.slice(0, 10)}
+                />
+              </label>
+              <label className="flex! items-center">
+                <input
+                  type="checkbox"
+                  name="active"
+                  defaultChecked={policy?.active ?? true}
+                />
+                Active assignments
+              </label>
+              <button>Save Approvers</button>
+            </fieldset>
+          </form>
+        </>
+      )}
+      {(query.error || save.error) && (
+        <p role="alert">{(query.error ?? save.error)?.message}</p>
+      )}
+      <p role="status">{notice}</p>
+    </details>
+  );
+}

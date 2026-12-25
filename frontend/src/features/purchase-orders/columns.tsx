@@ -1,3 +1,4 @@
+import { decimalText } from "../../utils/decimal";
 import {
   date,
   money,
@@ -33,7 +34,9 @@ function columns<T extends Order | Line>(
       if (typeof v === "number")
         return (
           <span className="block text-right">
-            {key === "total" || key === "price" ? money.format(v) : v}
+            {key === "total" || key === "price"
+              ? money.format(v)
+              : decimalText(v)}
           </span>
         );
       if (["date", "delivery", "created"].includes(key)) return date(String(v));

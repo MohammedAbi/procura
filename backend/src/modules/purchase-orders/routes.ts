@@ -1,3 +1,4 @@
+import { changeFiles } from "./supportingFiles.js";
 import { pdfDisposition } from "../../lib/pdfName.js";
 import { previewEmail } from "./email.js";
 import { generatePdf } from "./documents.js";
@@ -35,7 +36,10 @@ export function purchaseRoutes(db: Database, production: boolean) {
     requireAccount(db),
     (req, res, next) => {
       const limit =
-        req.method === "POST" && req.path === "/save" ? "8mb" : "512kb";
+        req.method === "POST" &&
+        (req.path === "/save" || req.path.endsWith("/supporting-files"))
+          ? "8mb"
+          : "512kb";
       json({ limit })(req, res, next);
     },
     (req, _res, next) => {
@@ -165,6 +169,29 @@ export function purchaseRoutes(db: Database, production: boolean) {
     res
       .type("application/pdf")
       .set("Content-Disposition", pdfDisposition(file.name, !!download))
+      .send(Buffer.from(file.content));
+  });
+  router.post(path + "/supporting-files", async (req, res) => {
+    await changeFiles(db, account(res), res.locals.id, req.body, production);
+    res.json({ data: true });
+  });
+  router.get(path + "/supporting-files/:fileId", async (req, res) => {
+    const file = await db.orderFile.findFirst({
+      where: {
+        id: z.uuid().parse(req.params.fileId),
+        orderId: res.locals.id,
+        deletedAt: null,
+        order: readAccess(account(res)),
+      },
+      select: { content: true, name: true },
+    });
+    if (!file) missing();
+    res
+      .type("application/pdf")
+      .set(
+        "Content-Disposition",
+        pdfDisposition(file.name, req.query.download === "1"),
+      )
       .send(Buffer.from(file.content));
   });
   router.get(path + "/attachments", async (req, res) => {

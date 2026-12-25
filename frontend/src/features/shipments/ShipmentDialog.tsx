@@ -1,3 +1,6 @@
+import { DecimalInput } from "../../components/ui/DecimalInput";
+import { confirmDiscard } from "../../components/ui/confirmAction";
+import { FieldHint } from "../../components/ui/FieldHint";
 import { DocumentLanguage } from "../../components/ui/DocumentLanguage";
 import { useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
@@ -21,9 +24,17 @@ import {
   type Recipient,
 } from "./model";
 
-export type Editor = { source?: Shipment; copy?: boolean };
+export type Editor = { fromOrder?: number; source?: Shipment; copy?: boolean };
+const hints: Partial<Record<keyof Draft, string>> = {
+  carrier: "Enter the transport company, e.g. Bring.",
+  method: "Enter the service, e.g. express or standard.",
+  tracking: "Use the tracking code from the carrier.",
+  description: "Describe what is in the shipment, e.g. six oil samples.",
+  handling: "Include instructions for the carrier, e.g. keep upright.",
+};
 export function ShipmentDialog({
   source,
+  fromOrder,
   copy,
   options,
   company,
@@ -37,11 +48,16 @@ export function ShipmentDialog({
   const edit = copy ? undefined : source;
   const locked = !!edit && !["DRAFT", "READY"].includes(edit.status);
   const [requestId] = useState(() => crypto.randomUUID());
+  const linked = options.orders.find((o) => o.id === fromOrder);
+  const initialSupplier =
+    linked && options.suppliers.find((s) => s.id === linked.supplierId);
   const [data, set] = useState<Draft>(() =>
     source
       ? fromRecord(source, !!copy)
       : {
           ...blank(),
+          orderId: linked?.id ?? null,
+          ...(initialSupplier ? recipient(initialSupplier) : {}),
           sender: company.name,
           senderAddress: mainAddress(company),
           departmentId: user.department.id,
@@ -64,11 +80,8 @@ export function ShipmentDialog({
     set({ ...data, ...patch });
     mark(true);
   }
-  function dismiss() {
-    if (
-      !save.isPending &&
-      (!dirty || window.confirm("Discard unsaved shipment changes?"))
-    )
+  async function dismiss() {
+    if (!save.isPending && (!dirty || (await confirmDiscard("shipment"))))
       close();
   }
   function field(
@@ -77,19 +90,31 @@ export function ShipmentDialog({
     max: number,
     type = "text",
   ) {
+    const hint = hints[key];
+    const hintId = hint ? "sh-hint-" + key : undefined;
     return (
-      <label>
+      <label className="content-start">
         {label}
-        <input
-          type={type}
-          name={key}
-          maxLength={max}
-          value={data[key]}
-          list={key === "carrier" ? "carriers" : undefined}
-          min={type === "number" ? 0 : undefined}
-          step={type === "number" ? "0.01" : undefined}
-          onChange={(e) => update({ [key]: e.target.value })}
-        />
+        {key === "cost" ? (
+          <DecimalInput
+            name={key}
+            max={999999999999.99}
+            value={data.cost}
+            onValue={(cost) => update({ cost })}
+          />
+        ) : (
+          <input
+            aria-describedby={hintId}
+            type={type}
+            name={key}
+            maxLength={max}
+            value={data[key]}
+            list={key === "carrier" ? "carriers" : undefined}
+
+            onChange={(e) => update({ [key]: e.target.value })}
+          />
+        )}
+        {hint && hintId && <FieldHint id={hintId}>{hint}</FieldHint>}
       </label>
     );
   }
@@ -172,7 +197,57 @@ export function ShipmentDialog({
             <div className="grid lg:grid-cols-2 gap-3">
               <section className="border border-line p-3">
                 <h2>Recipient</h2>
-                <div className="grid sm:grid-cols-2 gap-2">
+                {linked && (
+                  <p className="text-support mb-2">
+                    {linked.orderNumber} ·{" "}
+                    {initialSupplier
+                      ? "Check the supplier address before dispatch."
+                      : "Enter the recipient address."}{" "}
+                    Delivery does not record a PO receipt.
+                  </p>
+                )}
+                <div className="grid items-start sm:grid-cols-2 gap-2">
+                  <div className="sm:col-span-2">
+                    <label>
+                      Purchase Order (optional)
+                      <select
+                        name="orderId"
+                        value={data.orderId ?? ""}
+                        onChange={(e) =>
+                          update({ orderId: Number(e.target.value) || null })
+                        }
+                      >
+                        <option value="">No purchase order</option>
+                        {options.orders.map((o) => (
+                          <option key={o.id} value={o.id}>
+                            {o.orderNumber} ·{" "}
+                            {
+                              options.suppliers.find(
+                                (s) => s.id === o.supplierId,
+                              )?.name
+                            }
+                          </option>
+                        ))}
+                        {source?.order &&
+                          !options.orders.some(
+                            (o) => o.id === source.orderId,
+                          ) && (
+                            <option value={source.orderId ?? ""}>
+                              {source.order.orderNumber} (unavailable)
+                            </option>
+                          )}
+                      </select>
+                    </label>
+                    {supplier && !locked && (
+                      <button
+                        type="button"
+                        className="mt-2"
+                        onClick={() => update(recipient(supplier))}
+                      >
+                        Use PO supplier as recipient
+                      </button>
+                    )}
+                  </div>
                   {!locked && (
                     <>
                       {lookup(options.customers, "Customer lookup")}
@@ -181,112 +256,109 @@ export function ShipmentDialog({
                         "Supplier / laboratory lookup",
                       )}
                       <p className="sm:col-span-2 text-support">
-                        Select a record above or enter a one-off address below.
-                        Check details before dispatch.
+                        Choose a recipient above or enter a one-off address
+                        below. Check details before dispatch.
                       </p>
                     </>
                   )}
-                  {field("company", "Company", 150)}
-                  {field("contact", "Contact Person", 150)}
-                  <div className="sm:col-span-2">
-                    {field("address", "Street Address", 300)}
+                  <div className="grid min-w-0 content-start gap-2">
+                    {field("company", "Company", 150)}
+                    {field("contact", "Contact Person", 150)}
+                    {field("telephone", "Telephone", 50)}
+                    {field("email", "Email", 254, "email")}
                   </div>
-                  {field("postalCode", "Postal Code", 24)}
-                  {field("city", "City", 100)}
-                  {field("country", "Country", 100)}
-                  {field("telephone", "Telephone", 50)}
-                  {field("email", "Email", 254, "email")}
+                  <div className="grid min-w-0 content-start gap-2">
+                    {field("address", "Street Address", 300)}
+                    {field("postalCode", "Postal Code", 24)}
+                    {field("city", "City", 100)}
+                    {field("country", "Country", 100)}
+                  </div>
                 </div>
               </section>
               <section className="border border-line p-3">
                 <h2>Sender and Transport</h2>
-                <div className="grid sm:grid-cols-2 gap-2">
-                  {field("sender", "Sender", 200)}
-                  <DocumentLanguage
-                    value={data.language}
-                    change={(language) => update({ language })}
-                  />
-                  <label>
-                    Department
-                    <select
-                      value={data.departmentId}
-                      onChange={(e) =>
-                        update({ departmentId: Number(e.target.value) })
-                      }
-                    >
-                      {options.departments.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.name}
-                        </option>
-                      ))}
-                      {edit &&
-                        !options.departments.some(
-                          (d) => d.id === edit.departmentId,
-                        ) && (
-                          <option value={edit.departmentId}>
-                            {edit.department.name} (inactive)
+                <div className="grid items-start sm:grid-cols-2 gap-2">
+                  <div className="grid min-w-0 content-start gap-2">
+                    <label>
+                      Shipment Purpose
+                      <select
+                        name="purpose"
+                        value={data.purpose}
+                        onChange={(e) => update({ purpose: e.target.value })}
+                      >
+                        {[
+                          "External Analysis",
+                          "Sample Return",
+                          "Equipment Calibration",
+                          "Supplier Return",
+                          "Customer Delivery",
+                          "Documents",
+                          "Other",
+                        ].map((p) => (
+                          <option key={p}>{p}</option>
+                        ))}
+                      </select>
+                    </label>
+                    {field("sender", "Sender", 200)}
+                    <DocumentLanguage
+                      value={data.language}
+                      change={(language) => update({ language })}
+                    />
+                    <label>
+                      Department
+                      <select
+                        value={data.departmentId}
+                        onChange={(e) =>
+                          update({ departmentId: Number(e.target.value) })
+                        }
+                      >
+                        {options.departments.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.name}
                           </option>
-                        )}
-                    </select>
-                  </label>
-                  <div className="sm:col-span-2">
+                        ))}
+                        {edit &&
+                          !options.departments.some(
+                            (d) => d.id === edit.departmentId,
+                          ) && (
+                            <option value={edit.departmentId}>
+                              {edit.department.name} (inactive)
+                            </option>
+                          )}
+                      </select>
+                    </label>
                     {field("senderAddress", "Return Address", 600)}
+                    {field("cost", "Shipping Cost (internal)", 16)}
+                    <label>
+                      Currency
+                      <select
+                        value={data.currency}
+                        onChange={(e) => update({ currency: e.target.value })}
+                      >
+                        {Object.keys(currencies).map((c) => (
+                          <option key={c}>{c}</option>
+                        ))}
+                      </select>
+                    </label>
                   </div>
-                  {field("carrier", "Carrier", 100)}
-                  <datalist id="carriers">
-                    {[...trackingSites.keys()].map((name) => (
-                      <option key={name}>{name}</option>
-                    ))}
-                  </datalist>
-                  {field("method", "Shipping Method", 100)}
-                  {field("tracking", "Tracking Number", 150)}
-                  {field("shippingDate", "Shipping Date", 10, "date")}
-                  {field("expected", "Expected Delivery", 10, "date")}
-                  {field("cost", "Shipping Cost (internal)", 16, "number")}
-                  <label>
-                    Currency
-                    <select
-                      value={data.currency}
-                      onChange={(e) => update({ currency: e.target.value })}
-                    >
-                      {Object.keys(currencies).map((c) => (
-                        <option key={c}>{c}</option>
+                  <div className="grid min-w-0 content-start gap-2">
+                    {field("carrier", "Carrier", 100)}
+                    <datalist id="carriers">
+                      {[...trackingSites.keys()].map((name) => (
+                        <option key={name}>{name}</option>
                       ))}
-                    </select>
-                  </label>
+                    </datalist>
+                    {field("method", "Shipping Method", 100)}
+                    {field("tracking", "Tracking Number", 150)}
+                    {field("shippingDate", "Shipping Date", 10, "date")}
+                    {field("expected", "Expected Delivery", 10, "date")}
+                  </div>
                 </div>
               </section>
             </div>
             <section className="border border-line p-3">
               <h2>Internal Information</h2>
-              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                <label>
-                  Purchase Order (optional)
-                  <select
-                    name="orderId"
-                    value={data.orderId ?? ""}
-                    onChange={(e) =>
-                      update({ orderId: Number(e.target.value) || null })
-                    }
-                  >
-                    <option value="">No purchase order</option>
-                    {options.orders.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.orderNumber} ·{" "}
-                        {
-                          options.suppliers.find((s) => s.id === o.supplierId)
-                            ?.name
-                        }
-                      </option>
-                    ))}
-                    {source?.order &&
-                      !options.orders.some((o) => o.id === source.orderId) && (
-                        <option value={source.orderId ?? ""}>
-                          {source.order.orderNumber} (unavailable)
-                        </option>
-                      )}
-                  </select>
-                </label>
+              <div className="grid items-start sm:grid-cols-2 gap-2">
                 {field("lims", "LIMS Job Numbers (optional)", 300)}
                 <label>
                   Internal Comments
@@ -299,17 +371,8 @@ export function ShipmentDialog({
                   />
                 </label>
               </div>
-              {supplier && !locked && (
-                <button
-                  type="button"
-                  className="mt-2"
-                  onClick={() => update(recipient(supplier))}
-                >
-                  Use PO supplier as recipient
-                </button>
-              )}
             </section>
-            <div className="grid sm:grid-cols-2 gap-2">
+            <div className="grid items-start sm:grid-cols-2 gap-2">
               {field("description", "Contents (packing list)", 500)}
               {field(
                 "handling",
@@ -374,11 +437,18 @@ export function ShipmentDialog({
                                 <option>kg</option>
                                 <option>g</option>
                               </select>
-                            ) : (
-                              <input
-                                className="w-full"
+                            ) : numeric ? (
+                              <DecimalInput
+                                className="w-full text-right"
                                 aria-label={label}
-                                type={numeric ? "number" : "text"}
+                                required={key === "quantity"}
+                                places={
+                                  key === "quantity"
+                                    ? 0
+                                    : key === "weight"
+                                      ? 3
+                                      : 2
+                                }
                                 min={
                                   key === "quantity"
                                     ? 1
@@ -386,13 +456,24 @@ export function ShipmentDialog({
                                       ? 0.001
                                       : 0.01
                                 }
-                                step={
+                                max={
                                   key === "quantity"
-                                    ? 1
+                                    ? 1000000
                                     : key === "weight"
-                                      ? 0.001
-                                      : 0.01
+                                      ? 9999999.999
+                                      : 999999.99
                                 }
+                                value={p[key] || ""}
+                                onValue={(v) =>
+                                  row(i, {
+                                    [key]: key === "quantity" ? Number(v) : v,
+                                  })
+                                }
+                              />
+                            ) : (
+                              <input
+                                className="w-full"
+                                aria-label={label}
                                 maxLength={
                                   key === "description"
                                     ? 300
@@ -400,15 +481,9 @@ export function ShipmentDialog({
                                       ? 150
                                       : 100
                                 }
-                                required={key === "quantity"}
-                                value={p[key] || ""}
+                                value={p[key]}
                                 onChange={(e) =>
-                                  row(i, {
-                                    [key]:
-                                      key === "quantity"
-                                        ? Number(e.target.value)
-                                        : e.target.value,
-                                  })
+                                  row(i, { [key]: e.target.value })
                                 }
                               />
                             )}

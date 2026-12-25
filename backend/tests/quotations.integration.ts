@@ -66,6 +66,7 @@ export async function checkQuotations(
     currency: "NOK",
     lines: [item],
   };
+  await send("", { ...d, lines: [{ ...item, quantity: "1.5" }] }, 400);
   await send("", { ...d, number: "QT12345" }, 400);
   await send("", { ...d, lines: [{ ...item, discount: "101" }] }, 400);
   const [first, copy] = await Promise.all([send("", d, 201), send("", d, 201)]);

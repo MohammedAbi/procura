@@ -1,3 +1,5 @@
+import { confirmAction } from "../../components/ui/confirmAction";
+import { Approvers } from "./Approvers";
 import { Link, useSearchParams } from "react-router";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -80,8 +82,12 @@ function Editor({
     dialog.showModal();
     return () => dialog.close();
   }, []);
-  function dismiss() {
-    if (!save.isPending && (!dirty || confirm("Discard unsaved changes?")))
+  async function dismiss() {
+    if (
+      !save.isPending &&
+      (!dirty ||
+        (await confirmAction("Confirm changes", "Discard unsaved changes?")))
+    )
       close();
   }
   return (
@@ -300,6 +306,7 @@ export function DepartmentRegister({ centres }: { centres: boolean }) {
           ))}
         </select>
       </header>
+      {manage && !centres && <Approvers />}
       {(query.error || toggle.error) && (
         <p role="alert" className="p-2">
           {(query.error ?? toggle.error)?.message}
@@ -378,9 +385,10 @@ export function DepartmentRegister({ centres }: { centres: boolean }) {
                   <td>
                     <button
                       disabled={toggle.isPending}
-                      onClick={() => {
+                      onClick={async () => {
                         if (
-                          confirm(
+                          await confirmAction(
+                            "Confirm changes",
                             (r.active ? "Deactivate " : "Reactivate ") +
                               r.name +
                               "?",

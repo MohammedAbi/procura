@@ -1,3 +1,4 @@
+import { confirmAction } from "../../components/ui/confirmAction";
 import { VatSettings } from "./VatSettings";
 import { useSearchParams } from "react-router";
 import { useState } from "react";
@@ -102,12 +103,16 @@ function RateForm({
       notify("Rates saved.");
     },
   });
-  function move(next: string) {
+  async function move(next: string) {
     if (
       next &&
       /^\d{4}-(0[1-9]|1[0-2])$/.test(next) &&
       next !== month &&
-      (!edits.length || confirm("Discard unsaved rate changes?"))
+      (!edits.length ||
+        (await confirmAction(
+          "Confirm changes",
+          "Discard unsaved rate changes?",
+        )))
     )
       select(next);
   }
@@ -143,10 +148,13 @@ function RateForm({
               <button
                 className="sm:ml-auto"
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   if (
                     !edits.length ||
-                    confirm("Replace your edits with previous rates?")
+                    (await confirmAction(
+                      "Confirm changes",
+                      "Replace your edits with previous rates?",
+                    ))
                   )
                     task.mutate("copy");
                 }}

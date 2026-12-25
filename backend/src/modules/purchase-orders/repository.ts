@@ -81,6 +81,32 @@ export async function detail(db: Database, actor: Actor, id: number) {
       where: { ...readAccess(actor), id },
       include: {
         ...include,
+        supportingFiles: {
+          where: { deletedAt: null },
+          select: {
+            id: true,
+            name: true,
+            size: true,
+            category: true,
+            createdAt: true,
+            uploadedBy: { select: { username: true } },
+          },
+          orderBy: { createdAt: "desc" },
+        },
+        ...(actor.permissions.includes("shipments.manage")
+          ? {
+              shipments: {
+                where: {
+                  OR: [
+                    { creatorId: actor.id },
+                    { status: { not: "DRAFT" as const } },
+                  ],
+                },
+                select: { number: true, status: true, purpose: true },
+                orderBy: { id: "asc" as const },
+              },
+            }
+          : {}),
         pdfs: {
           orderBy: { revision: "desc" },
           select: {

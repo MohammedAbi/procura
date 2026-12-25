@@ -25,6 +25,7 @@ model CostCentre {
 }
 
 model Department {
+  approval ApprovalPolicy?
   shipments   Shipment[]
   quotations  Quotation[]
   version     Int             @default(1)
@@ -39,6 +40,10 @@ model Department {
 }
 
 model User {
+  primaryPolicies ApprovalPolicy[] @relation("Primary")
+  alternatePolicies ApprovalPolicy[] @relation("Alternate")
+  delegatedPolicies ApprovalPolicy[] @relation("Delegate")
+  supportingFiles OrderFile[]
   emailPreviews OrderEmailPreview[]
   shipmentDocuments ShipmentDocument[]
   shipments          Shipment[]
@@ -314,6 +319,7 @@ model SupplierQuotationFile {
 }
 
 model PurchaseOrder {
+  supportingFiles OrderFile[]
   shipments           Shipment[]
   customerQuotationId Int?
   customerQuotation   Quotation?                  @relation(fields: [customerQuotationId], references: [id], onDelete: Restrict)
@@ -610,6 +616,7 @@ enum ShipmentStatus {
 }
 
 model Shipment {
+  purpose String @default("Other") @db.VarChar(40)
   documents ShipmentDocument[]
   language String @default("en") @db.Char(2)
   id            Int               @id @default(autoincrement())
@@ -716,4 +723,33 @@ model ShipmentDocument {
   createdAt DateTime @default(now())
   @@id([shipmentId,version,kind])
   @@index([generatedById])
+}
+
+model ApprovalPolicy {
+ departmentId Int @id
+ department Department @relation(fields:[departmentId],references:[id],onDelete:Restrict)
+ primaryId Int
+ primary User @relation("Primary",fields:[primaryId],references:[id],onDelete:Restrict)
+ alternateId Int?
+ alternate User? @relation("Alternate",fields:[alternateId],references:[id],onDelete:Restrict)
+ delegateId Int?
+ delegate User? @relation("Delegate",fields:[delegateId],references:[id],onDelete:Restrict)
+ until DateTime? @db.Date
+ version Int @default(1)
+ active Boolean @default(true)
+}
+
+model OrderFile {
+ id String @id @default(uuid()) @db.Char(36)
+ orderId Int
+ order PurchaseOrder @relation(fields:[orderId],references:[id],onDelete:Restrict)
+ uploadedById Int
+ uploadedBy User @relation(fields:[uploadedById],references:[id],onDelete:Restrict)
+ category String @db.VarChar(40)
+ name String @db.VarChar(180)
+ size Int
+ content Bytes @db.MediumBlob
+ createdAt DateTime @default(now())
+ deletedAt DateTime?
+ @@index([orderId])
 }

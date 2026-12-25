@@ -1,3 +1,7 @@
+import {
+  confirmDiscard,
+  confirmAction,
+} from "../../components/ui/confirmAction";
 import { supplierNotes, submissionIssues } from "./supplierReview";
 import type { Lookups } from "./api";
 import { useSession } from "../../app/providers/session";
@@ -60,12 +64,12 @@ export function PurchaseOrderDialog({
     element.showModal();
     return () => element.close();
   }, []);
-  function dismiss() {
+  async function dismiss() {
     if (isSubmitting) return;
     if (
       readonly ||
       (!isDirty && !review) ||
-      window.confirm("Discard unsaved changes to this purchase order?")
+      (await confirmDiscard("purchase order"))
     )
       close();
   }
@@ -83,14 +87,16 @@ export function PurchaseOrderDialog({
         }
         const notes = supplierNotes(order, supplier);
         if (
-          !window.confirm(
+          !(await confirmAction(
+            "Submit for approval?",
             [
               ...notes,
               "Confirm " +
                 order.currency +
                 " and submit this supplier-facing order for approval?",
             ].join("\n\n"),
-          )
+            "Submit for Approval",
+          ))
         )
           return;
       }

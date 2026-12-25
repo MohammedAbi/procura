@@ -1,0 +1,86 @@
+import { Link, useSearchParams } from "react-router";
+const topics = [
+  [
+    "purchase-orders",
+    "Purchase Orders",
+    [
+      "Choose New Order and select an approved supplier. Supplier Quotation Number identifies their offer. Attach their PDF under Supplier Information.",
+      "Choose the department that will pay, product category and order description. Keep customer names and confidential references out of the description, item text and message. Use Internal Justification for staff notes.",
+      "For customer work, tick Recharge to Customer and choose an accepted customer quotation. This internal link fills the customer and reference. Enter supplier costs separately.",
+      "Add a line with description, whole quantity, unit, price and VAT. Save and Close keeps the draft in My New. Submit for Approval sends it to Pending. A different eligible approver must approve it or return it for correction.",
+      "Under Approved, select the PO and preview the PDF. Attach reports or invoices in Supporting Documents. Logistics can choose Create Shipment from the summary. Use Receive Item for a partial delivery or Receive Entire Order when all work is complete.",
+      "To correct a receipt, Purchasing selects Reverse Receipt, chooses the original items and enters whole quantities and a reason. Check View History for the original receipt and reversal.",
+    ],
+  ],
+  [
+    "quotations",
+    "Customer Quotations",
+    [
+      "Sales chooses New Quotation, selects a customer and checks the email, validity, language and terms. Enter the customer’s reference and the price you charge. Use whole quantities. Internal comments and internal LIMS numbers stay off the PDF.",
+      "Choose Save Draft, Preview PDF and Preview Email. Save Preview and Mark Sent creates a local record. No email leaves Procura.",
+      "Select the sent quotation and record acceptance or rejection with the reason. For acceptance, check the date and attach evidence. Use New Revision to change eligible issued offers.",
+      "Open the accepted revision for linked purchase orders. Follow an underlined number to see the order if you have access. View History shows changes to this revision.",
+    ],
+  ],
+  [
+    "shipments",
+    "Shipments",
+    [
+      "Logistics chooses New Shipment for samples, customer deliveries or returns. Use the recipient lookup or enter a one-off address. No quotation or PO is required.",
+      "For an approved or received PO, select it and choose Use PO supplier as recipient. Starting from Create Shipment on a PO fills available supplier details automatically. Always check the address.",
+      "Choose a purpose, carrier and service. Enter one row per physical package with whole item count, dimensions in cm and packed weight. Special handling appears on both documents.",
+      "Save Draft, then Mark Ready. Check Shipping Label and Packing List before dispatch. Register Shipment records a dispatch you have already made. Enter the tracking number and later Confirm Delivery.",
+      "Delivery confirms arrival of the package only. Receive the PO separately when the goods or service arrive. Unlink or cancel an unshipped shipment before cancelling its PO.",
+    ],
+  ],
+  [
+    "administration",
+    "Administration",
+    [
+      "Under Departments, open PO Approvers to review coverage. Choose a primary approver, an alternate and optionally a temporary delegate with an inclusive end date. Active assignments replace the normal department list.",
+      "If submission is blocked, check for an active approver other than the requester. Check supplier approval and the current month’s exchange rate under Financial Settings.",
+      "In Audit Log, search by PO, QT or SH number, or combine filters. Dates use Oslo time. User department refers to the actor’s current department.",
+      "Use Tab and Shift+Tab to move between fields. Ctrl+S saves an editable draft. Escape closes a dialog. Choose Keep Editing to preserve unsaved changes.",
+    ],
+  ],
+] as const;
+export function UserManual() {
+  const [params] = useSearchParams();
+  const topic = topics.find((t) => t[0] === params.get("topic")) ?? topics[0];
+  return (
+    <section className="mx-auto w-full max-w-5xl rounded-panel border border-strong bg-surface">
+      <title>User Manual · Procura</title>
+      <h1 className="p-3">User Manual</h1>
+      <nav
+        aria-label="Manual topics"
+        className="flex flex-wrap bg-toolbar border-y border-line"
+      >
+        {topics.map(([key, label]) => (
+          <Link
+            key={key}
+            className={
+              "px-3 py-2 " +
+              (key === topic[0]
+                ? "font-semibold border-b-2 border-focus"
+                : "hover:bg-navigation")
+            }
+            aria-current={key === topic[0] ? "page" : undefined}
+            to={"?topic=" + key}
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
+      <ol className="list-decimal space-y-3 p-4 ps-9">
+        {topic[2].map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
+      <p className="border-t border-line p-3 text-secondary">
+        Example · Quote for two tests (QT), purchase the analysis from a lab
+        (PO), then send two samples in one box (SH). Each record has its own
+        status.
+      </p>
+    </section>
+  );
+}

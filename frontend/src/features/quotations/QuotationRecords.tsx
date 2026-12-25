@@ -81,22 +81,27 @@ export function QuotationRecords({ quote }: { quote: Quote }) {
           </li>
         ))}
       </ul>
-      <h3 className="font-semibold">Revision history · Oslo time</h3>
-      {history.isPending ? (
-        <p role="status">Loading history…</p>
-      ) : history.isError ? (
-        <p role="alert">Could not load quotation history.</p>
-      ) : (
-        <ol className="max-h-40 overflow-auto">
-          {history.data.map((event, index) => (
-            <li key={index}>
-              {timestamp(event.createdAt)} · {event.actor?.username ?? "System"}{" "}
-              ·{" "}
-              {events[event.action.replace(/^QUOTATION_/, "")] ?? event.action}
-            </li>
-          ))}
-        </ol>
-      )}
+      <details>
+        <summary className="cursor-pointer font-semibold">
+          View History · Revision (Oslo time)
+        </summary>
+        {history.isPending ? (
+          <p role="status">Loading history…</p>
+        ) : history.isError ? (
+          <p role="alert">Could not load quotation history.</p>
+        ) : (
+          <ol className="max-h-40 overflow-auto">
+            {history.data.map((event, index) => (
+              <li key={index}>
+                {timestamp(event.createdAt)} ·{" "}
+                {event.actor?.username ?? "System"} ·{" "}
+                {events[event.action.replace(/^QUOTATION_/, "")] ??
+                  event.action}
+              </li>
+            ))}
+          </ol>
+        )}
+      </details>
     </section>
   );
 }

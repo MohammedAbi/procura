@@ -1,3 +1,5 @@
+import { decimalText } from "../../utils/decimal";
+import { DecimalInput } from "../../components/ui/DecimalInput";
 import { supplierNotes, submissionIssues } from "./supplierReview";
 import { QuotationFiles } from "./QuotationFiles";
 import type { User } from "../../services/http";
@@ -48,11 +50,11 @@ export default function WorkflowDialog({
       max: line.remaining,
       detail:
         "Ordered " +
-        line.quantity +
+        decimalText(line.quantity) +
         " · Previously received " +
-        line.received +
+        decimalText(line.received) +
         " · Remaining " +
-        line.remaining,
+        decimalText(line.remaining),
     };
     if (!reverse) return [base];
     return receipts
@@ -70,7 +72,7 @@ export default function WorkflowDialog({
           " · " +
           m.user +
           " · " +
-          m.available +
+          decimalText(m.available) +
           " available" +
           (m.comment ? " · " + m.comment : ""),
       }));
@@ -106,12 +108,15 @@ export default function WorkflowDialog({
         reversals: reverse
           ? items.map((receipt) => ({
               receipt,
-              quantity: Number(data.get(receipt)),
+              quantity: Number(String(data.get(receipt)).replace(",", ".")),
             }))
           : undefined,
         items:
           action === "Receive Item"
-            ? items.map((line) => ({ line, quantity: Number(data.get(line)) }))
+            ? items.map((line) => ({
+                line,
+                quantity: Number(String(data.get(line)).replace(",", ".")),
+              }))
             : undefined,
       });
     } catch (e) {
@@ -157,6 +162,12 @@ export default function WorkflowDialog({
             )}{" "}
             · Owner {order.creator}
           </p>
+          {action === "Cancel Order" && (
+            <p>
+              Orders with draft, ready or in-transit shipments cannot be
+              cancelled. Check with Logistics before continuing.
+            </p>
+          )}
           {!!issues.length && (
             <p role="alert">Open the draft and check {issues.join(" · ")}.</p>
           )}
@@ -249,16 +260,15 @@ export default function WorkflowDialog({
                     <label>
                       {reverse ? "Reversed quantity" : "Quantity to receive"} ·
                       line {line.number}
-                      <input
+                      <DecimalInput
                         name={key}
-                        type="number"
-                        min="0.001"
+                        min={1}
                         max={max}
-                        step="0.001"
+                        places={0}
                         required
                         disabled={!checked}
                         readOnly={all}
-                        defaultValue={max}
+                        value={max}
                       />
                     </label>
                   )}

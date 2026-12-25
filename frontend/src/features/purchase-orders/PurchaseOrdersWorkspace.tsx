@@ -262,14 +262,15 @@ export function PurchaseOrdersWorkspace() {
     if (order.readOnly) {
       const file = order.pdfs?.[0];
       return file
-        ? () => {
-            if (confirmDisclosure(order))
+        ? async () => {
+            if (await confirmDisclosure(order))
               showPdf({ orderId: order.id, file, direct: print });
           }
         : undefined;
     }
-    return () => {
-      if (confirmDisclosure(order)) generation.mutate({ target: order, print });
+    return async () => {
+      if (await confirmDisclosure(order))
+        generation.mutate({ target: order, print });
     };
   }
   const [email, setEmail] = useState<Order>();
@@ -281,8 +282,8 @@ export function PurchaseOrdersWorkspace() {
       ["APPROVED", "RECEIVED"].includes(order.status) &&
       (order.creator === actor.username ||
         actor.permissions.includes("orders.manage"))
-        ? () => {
-            if (confirmDisclosure(order)) setEmail(order);
+        ? async () => {
+            if (await confirmDisclosure(order)) setEmail(order);
           }
         : undefined,
     Print: generate(directPrint),
@@ -336,7 +337,7 @@ export function PurchaseOrdersWorkspace() {
     "Hide Details": details ? () => show(false) : undefined,
     "Reset Table Layout": resetLayout,
     "Select Columns": () => setInfo("Select Columns"),
-    "User Manual": () => navigate("/help"),
+    "User Manual": () => navigate("/help?topic=purchase-orders"),
     "Keyboard Shortcuts": () => setInfo("Keyboard Shortcuts"),
     About: () => setInfo("About"),
   };
@@ -542,8 +543,8 @@ export function PurchaseOrdersWorkspace() {
                   <Attachments
                     key={order?.reference}
                     order={order}
-                    preview={(file) => {
-                      if (order && confirmDisclosure(order))
+                    preview={async (file) => {
+                      if (order && (await confirmDisclosure(order)))
                         showPdf({ orderId: order.id, file, direct: false });
                     }}
                   />

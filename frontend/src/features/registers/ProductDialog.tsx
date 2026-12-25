@@ -1,3 +1,4 @@
+import { confirmAction } from "../../components/ui/confirmAction";
 import { useEffect, useRef } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -56,10 +57,14 @@ export function ProductDialog({
       ),
     onSuccess: (s) => close(s),
   });
-  function dismiss() {
+  async function dismiss() {
     if (
       !save.isPending &&
-      (!isDirty || confirm("Discard unsaved product changes?"))
+      (!isDirty ||
+        (await confirmAction(
+          "Confirm changes",
+          "Discard unsaved product changes?",
+        )))
     )
       close();
   }
