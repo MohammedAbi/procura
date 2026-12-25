@@ -4,7 +4,7 @@ Procura is an internal application for laboratory and technical service teams to
 
 ## Project status
 
-Phase 12.1 is implemented and tested locally. The next phase is **Phase 13 — Quality Assurance**, covering regression tests, keyboard accessibility, performance, security and deployment preparation. This is a development build. Email stays local and production PDF uploads remain disabled pending malware scanning.
+Phase 12.2A–D is implemented and tested locally. Continue with response sizes, caching, audit search and load testing in 12.2E–H before Phase 13 quality assurance. This is a development build. Email stays local and production PDF uploads remain disabled pending malware scanning.
 
 For a new installation, follow [Backend installation](#backend-installation) and [Frontend installation](#frontend-installation). See [AGENTS.md](AGENTS.md) for the current scope and [OpenAPI](docs/openapi.yaml) for the API contract.
 
@@ -18,6 +18,28 @@ For a new installation, follow [Backend installation](#backend-installation) and
 | Administration | DEMO10 | Review document templates and search audit history by PO, QT or SH number. |
 
 Demo passwords come from the local seed configuration. Record numbers vary by database. A customer quotation can be linked to a rechargeable purchase order after acceptance. Shipments can be created independently.
+
+## Phase 12.2 — API performance
+
+Update the frontend and backend together. In an existing development installation, run `npm run migrate` and `npm run generate` in `backend`, restart the API and reload the frontend. No reseeding is required.
+
+- **Quotations** shows 25 current records per page. Search covers all pages of the selected status. Use **Previous** and **Next** or bookmark the filtered URL. After saving, **Clear search** returns to the full status list.
+- Select a quotation to load its details, then choose a revision to inspect it. The list API now returns `data.rows`, `data.count`, `data.page` and `data.pageSize`. Use `GET /api/v1/quotations/{id}` for a single accessible revision.
+- Quotation and shipment editors request lookup data when opened. Ordinary PO saves skip reloading the supplier directory. **Refresh** still reloads the PO lookup data.
+- Account status, session version, department and role permissions are checked on every authenticated request. The API reads these together and checks live assignments for approvers.
+
+### Local measurements
+
+Seven warm sequential requests per endpoint on the small isolated MySQL database gave the following medians. Data volume varied slightly between runs. These are API timings without browser rendering or concurrent traffic.
+
+| Request | Before | After | SQL statements before → after |
+| --- | ---: | ---: | ---: |
+| Quotation list | 20 ms for all 80 revisions | 6 ms for 25 accepted summaries | 19 → 12 |
+| Approved PO list | 9 ms | 10 ms | 20 → 15 |
+| Draft shipment list | 7 ms | 6 ms | 25 → 20 |
+| Current user | 3 ms | 2 ms | 12 → 7 |
+
+The quotation response fell from 138 KiB to 9 KiB. The selected revision required a separate 2 KiB request taking 6 ms. The quotation index removed a separate sorting step in the sampled plans. Shipment plans varied with the data and optimizer statistics. No consistent shipment index speedup has been established.
 
 ## Phase 12.1 — Connected workflows
 

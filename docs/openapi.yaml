@@ -890,20 +890,35 @@ paths:
           description: Updated quotation with incremented version.
         default:
           $ref: "#/components/responses/Error"
-  /quotations:
+  /quotations/{id}:
     get:
-      summary: List sales quotations and personal drafts
-      security:
-        - session: []
-      description: Requires quotations.manage.
-      parameters: []
+      summary: Read a single accessible quotation revision and its revision links
+      security: [{ session: [] }]
+      description: Requires quotations.manage. Drafts are visible only to their creator. Attachment metadata excludes file contents.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: integer, minimum: 1 } }
       responses:
         "200":
-          description: Revisions in data with lines, current flag, issuer, status,
-            version, total excluding VAT, local email preview, nullable acceptanceDate
-            and confirmationReference, and attachments with id, name, size, createdAt and
-            uploadedBy.username. File contents are excluded. Expiration uses
-            the Oslo calendar date.
+          description: data.quote includes lines, dates, preview and attachment metadata. data.revisions lists visible id, revision and current flags in descending revision order.
+        default:
+          $ref: "#/components/responses/Error"
+  /quotations:
+    get:
+      summary: Page through current quotation summaries in quotation number order
+      security: [{ session: [] }]
+      description: Requires quotations.manage. Drafts are personal. Sent and under-review quotations expire after the valid-until day in Oslo.
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [DRAFT, SENT, UNDER_REVIEW, ACCEPTED, REJECTED, EXPIRED, CANCELLED], default: DRAFT }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 100000, default: 1 } }
+        - name: search
+          in: query
+          description: Match number, customer, reference, confirmation reference, description, contact or LIMS jobs.
+          schema: { type: string, maxLength: 200 }
+      responses:
+        "200":
+          description: data.rows contains up to 25 summaries without lines, attachments or previews. data.count is the total matching count. data.page is clamped to the last available page and data.pageSize is 25.
         default:
           $ref: "#/components/responses/Error"
     post:

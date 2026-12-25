@@ -55,16 +55,29 @@ export async function approvalDepartments(
   tx: Tx,
   user: { id: number; department: { id: number } },
 ) {
-  const departments = await tx.department.findMany({
-    where: { active: true },
-    select: { id: true, name: true, approval: true },
+  // An inactive or absent policy preserves the user's own department scope.
+  return tx.department.findMany({
+    where: {
+      active: true,
+      OR: [
+        {
+          id: user.department.id,
+          OR: [{ approval: null }, { approval: { active: false } }],
+        },
+        {
+          approval: {
+            active: true,
+            OR: [
+              { primaryId: user.id },
+              { alternateId: user.id },
+              { delegateId: user.id, until: { gte: today() } },
+            ],
+          },
+        },
+      ],
+    },
+    select: { id: true, name: true },
   });
-  return departments
-    .filter(
-      (d) =>
-        members(d.approval)?.includes(user.id) ?? d.id === user.department.id,
-    )
-    .map(({ id, name }) => ({ id, name }));
 }
 export async function approvers(tx: Tx, departmentId: number) {
   const rule = await tx.approvalPolicy.findUnique({ where: { departmentId } });

@@ -83,6 +83,7 @@ function Workspace({ userId }: { userId: number }) {
   const profile = useSettings("company");
   const options = useQuery({
     queryKey: [...key, "lookups"],
+    enabled: !!editor,
     queryFn: ({ signal }) => request<Lookups>("/lookups", undefined, signal),
   });
   const list = useQuery({
@@ -121,7 +122,7 @@ function Workspace({ userId }: { userId: number }) {
 
     await refresh();
   }
-  const editReady = !!options.data && !!profile.data;
+  const editReady = !editor && !!profile.data;
   const canPrint =
     row && ["READY", "SHIPPED", "DELIVERED"].includes(row.status);
   const editable = row && (row.status === "DRAFT" || row.status === "READY");
@@ -523,6 +524,14 @@ function Workspace({ userId }: { userId: number }) {
           </>
         )}
       </section>
+      {editor && !options.data && (
+        <div className="bar">
+          <span role="status">
+            {options.error ? "Unable to load recipients." : "Loading shipment…"}
+          </span>
+          <button onClick={() => saved()}>Cancel</button>
+        </div>
+      )}
       {editor?.fromOrder &&
       options.data &&
       !options.data.orders.some((o) => o.id === editor.fromOrder) ? (

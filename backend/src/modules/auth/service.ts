@@ -1,3 +1,4 @@
+import type { RoleName } from "../../generated/prisma/client.js";
 import { approvalDepartments } from "../departments/approvals.js";
 import { verify } from "@node-rs/argon2";
 import type { Database } from "../../lib/db.js";
@@ -41,54 +42,46 @@ export function unauthorized() {
   return new ApiError(401, "AUTH_REQUIRED", "Sign in to continue.");
 }
 export async function identity(db: Database, id: number, version: number) {
-  const user = await db.user.findUnique({
-    where: { id },
-    select: {
-      id: true,
-      username: true,
-      displayName: true,
-      active: true,
-      sessionVersion: true,
-      department: { select: { id: true, name: true, active: true } },
-      roles: {
-        select: {
-          role: {
-            select: {
-              name: true,
-              permissions: {
-                select: { permission: { select: { code: true } } },
-              },
-            },
-          },
-        },
-      },
-    },
-  });
-  if (
-    !user?.active ||
-    !user.department.active ||
-    user.sessionVersion !== version
-  )
-    throw unauthorized();
+  // Resolve live account state and permissions together on each authenticated request.
+  const rows = await db.$queryRaw<
+    {
+      username: string;
+      displayName: string;
+      departmentId: number;
+      departmentName: string;
+      roleName: RoleName | null;
+      permissionCode: string | null;
+    }[]
+  >`
+    SELECT u.username, u.displayName, u.departmentId, d.name AS departmentName,
+           r.name AS roleName, p.code AS permissionCode
+    FROM User u
+    JOIN Department d ON d.id=u.departmentId AND d.active=1
+    LEFT JOIN UserRole ur ON ur.userId=u.id
+    LEFT JOIN Role r ON r.id=ur.roleId
+    LEFT JOIN RolePermission rp ON rp.roleId=r.id
+    LEFT JOIN Permission p ON p.id=rp.permissionId
+    WHERE u.id=${id} AND u.active=1 AND u.sessionVersion=${version}
+    ORDER BY r.id, p.id
+  `;
+  const first = rows[0];
+  if (!first) throw unauthorized();
+  const department = { id: first.departmentId, name: first.departmentName };
+  const roles = new Set<RoleName>(),
+    permissions = new Set<string>();
+  for (const row of rows) {
+    if (row.roleName) roles.add(row.roleName);
+    if (row.permissionCode) permissions.add(row.permissionCode);
+  }
   return {
-    id: user.id,
-    username: user.username,
-    displayName: user.displayName,
-    department: { id: user.department.id, name: user.department.name },
-    approvalDepartments: user.roles.some((r) =>
-      r.role.permissions.some(
-        (p) => p.permission.code === "orders.approve.department",
-      ),
-    )
-      ? await approvalDepartments(db, user)
+    id,
+    username: first.username,
+    displayName: first.displayName,
+    department,
+    approvalDepartments: permissions.has("orders.approve.department")
+      ? await approvalDepartments(db, { id, department })
       : [],
-    roles: user.roles.map((r) => r.role.name),
-    permissions: [
-      ...new Set(
-        user.roles.flatMap((r) =>
-          r.role.permissions.map((p) => p.permission.code),
-        ),
-      ),
-    ],
+    roles: [...roles],
+    permissions: [...permissions],
   };
 }

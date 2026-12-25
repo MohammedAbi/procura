@@ -1,3 +1,4 @@
+import { listQuotes } from "./list.js";
 import { z } from "zod";
 import { addEvidence } from "./evidence.js";
 import { readAccess } from "../purchase-orders/model.js";
@@ -157,27 +158,29 @@ export function quotationRoutes(db: Database, production: boolean) {
     });
   });
   router.get("/lookups", async (_req, res) => {
-    const customers = await db.customer.findMany({
-      where: { active: true },
-      select: {
-        id: true,
-        name: true,
-        contacts: true,
-        address: true,
-        postalCode: true,
-        city: true,
-        country: true,
-        email: true,
-        currency: true,
-        paymentTerms: true,
-      },
-      orderBy: { name: "asc" },
-    });
-    const departments = await db.department.findMany({
-      where: { active: true },
-      select: { id: true, name: true },
-      orderBy: { name: "asc" },
-    });
+    const [customers, departments] = await Promise.all([
+      db.customer.findMany({
+        where: { active: true },
+        select: {
+          id: true,
+          name: true,
+          contacts: true,
+          address: true,
+          postalCode: true,
+          city: true,
+          country: true,
+          email: true,
+          currency: true,
+          paymentTerms: true,
+        },
+        orderBy: { name: "asc" },
+      }),
+      db.department.findMany({
+        where: { active: true },
+        select: { id: true, name: true },
+        orderBy: { name: "asc" },
+      }),
+    ]);
     res.json({
       data: {
         customers: customers.map((c) => ({
@@ -189,15 +192,27 @@ export function quotationRoutes(db: Database, production: boolean) {
       },
     });
   });
-  router.get("/", async (_req, res) => {
-    const rows = await db.quotation.findMany({
-      where: {
-        OR: [{ creatorId: res.locals.user.id }, { status: { not: "DRAFT" } }],
-      },
+  router.get("/", async (req, res) => {
+    res.json({ data: await listQuotes(db, res.locals.user.id, req.query) });
+  });
+  router.get("/:id", async (req, res) => {
+    const visible = {
+      OR: [
+        { creatorId: res.locals.user.id },
+        { status: { not: "DRAFT" as const } },
+      ],
+    };
+    const quote = await db.quotation.findFirst({
+      where: { id: id.parse(Number(req.params.id)), ...visible },
       include,
-      orderBy: [{ number: "asc" }, { revision: "desc" }],
     });
-    res.json({ data: rows.map(present) });
+    if (!quote) throw new ApiError(404, "NOT_FOUND", "Quotation not found.");
+    const revisions = await db.quotation.findMany({
+      where: { number: quote.number, ...visible },
+      select: { id: true, revision: true, current: true },
+      orderBy: { revision: "desc" },
+    });
+    res.json({ data: { quote: present(quote), revisions } });
   });
   router.post("/", async (req, res) => {
     const input = draft.parse(req.body);

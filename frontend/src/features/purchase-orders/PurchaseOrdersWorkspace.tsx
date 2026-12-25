@@ -138,8 +138,11 @@ export function PurchaseOrdersWorkspace() {
     },
   });
   const [notice, setNotice] = useState("");
-  function refresh() {
-    void client.invalidateQueries({ queryKey: ["orders"] });
+  function refresh(includeLookups = true) {
+    void client.invalidateQueries({
+      queryKey: ["orders", actor.id],
+      predicate: (query) => includeLookups || query.queryKey[2] !== "lookups",
+    });
   }
   function update(saved: Order) {
     setLineSelection(undefined);
@@ -148,7 +151,7 @@ export function PurchaseOrdersWorkspace() {
     next.set("status", saved.status);
     change(next);
     focus(saved.id);
-    refresh();
+    refresh(false);
     setNotice(
       saved.reference +
         " · " +

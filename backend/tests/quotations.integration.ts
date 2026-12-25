@@ -74,6 +74,17 @@ export async function checkQuotations(
   assert.match(first.number, /^QT\d{5,}$/);
   assert.equal(first.total, "33.89");
   const path = "/" + first.id;
+  await agent.get(base + "?page=0").expect(400);
+  await agent.get(base + "?status=UNKNOWN").expect(400);
+  const drafts = (
+    await agent
+      .get(base)
+      .query({ status: "DRAFT", search: first.number })
+      .expect(200)
+  ).body.data;
+  assert.equal(drafts.count, 1);
+  assert.equal(drafts.rows[0].id, first.id);
+  assert(!("lines" in drafts.rows[0] || "comments" in drafts.rows[0]));
   const edited = await send(path + "/save", {
     ...d,
     version: 1,
@@ -98,6 +109,25 @@ export async function checkQuotations(
   assert.equal(sent.documents[0].preview.to, d.email);
   assert.equal(sent.documents[0].preview.attachment, doc.name);
   assert.equal(sent.status, "SENT");
+  const matches = async (status: string) =>
+    (await agent.get(base).query({ status, search: first.number }).expect(200))
+      .body.data.count;
+  assert.equal(await matches("SENT"), 1);
+  assert.equal(await matches("EXPIRED"), 0);
+  const where = { id: first.id };
+  try {
+    await db.quotation.update({
+      where,
+      data: { validUntil: new Date("2001-01-01") },
+    });
+    assert.equal(await matches("SENT"), 0);
+    assert.equal(await matches("EXPIRED"), 1);
+  } finally {
+    await db.quotation.update({
+      where,
+      data: { validUntil: new Date(d.validUntil) },
+    });
+  }
   assert.match(doc.name, /_R1_/);
   assert.notEqual(sent.documents[0].version, doc.version);
   const issuedPdf = await agent
@@ -115,6 +145,20 @@ export async function checkQuotations(
   const revised = await act("revise", 5);
   assert.equal(revised.limsJobs, "LAB-101, LAB-102");
   assert.equal(revised.revision, 2);
+  const detail = (await agent.get(base + "/" + revised.id).expect(200)).body
+    .data;
+  assert.deepEqual(
+    detail.revisions.map((r: { id: number }) => r.id),
+    [revised.id, first.id],
+  );
+  assert.equal(detail.quote.lines.length, 2);
+  const rejected = (
+    await agent
+      .get(base)
+      .query({ status: "REJECTED", search: first.number })
+      .expect(200)
+  ).body.data;
+  assert.equal(rejected.count, 0);
   assert.equal(revised.language, "nb");
   assert.match(sent.documents[0].preview.subject, /^Tilbud /);
   assert.equal(revised.number, first.number);
@@ -218,6 +262,7 @@ export async function checkQuotations(
   assert.equal(events[0].actor.username, "DEMO07");
   const employeeToken = await login("DEMO01");
   await agent.get(historyUrl).expect(403);
+  await agent.get(base + path).expect(403);
   await agent.get(base + "/" + revised.id + filePath).expect(403);
   const orders = "/api/v1/purchase-orders";
   const options = (await agent.get(orders + "/lookups").expect(200)).body.data

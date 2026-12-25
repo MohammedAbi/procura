@@ -8,15 +8,20 @@ export const editor = {
   decisionBy: { select: { username: true } },
   updatedBy: { select: { username: true } },
 } as const;
-export function present(s: Supplier) {
+export function supplierLookup<
+  T extends Pick<Supplier, "id" | "organization" | "contacts" | "addresses">,
+>(s: T) {
   return {
     ...s,
     number: "S" + (1000 + s.id),
     organization: s.organization ?? "",
-    comments: s.comments ?? "",
     contacts: s.contacts ?? [],
     addresses: s.addresses ?? [],
   };
+}
+
+export function present(s: Supplier) {
+  return { ...supplierLookup(s), comments: s.comments ?? "" };
 }
 
 export function taxDetails<

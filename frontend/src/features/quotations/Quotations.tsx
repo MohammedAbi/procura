@@ -48,6 +48,35 @@ export default function Quotations() {
     );
   return <Workspace />;
 }
+type Summary = Pick<
+  Quote,
+  | "id"
+  | "number"
+  | "revision"
+  | "version"
+  | "current"
+  | "status"
+  | "customerName"
+  | "contact"
+  | "reference"
+  | "description"
+  | "department"
+  | "creator"
+  | "issued"
+  | "validUntil"
+  | "total"
+  | "currency"
+>;
+type QuotePage = {
+  rows: Summary[];
+  count: number;
+  page: number;
+  pageSize: number;
+};
+type Details = {
+  quote: Quote;
+  revisions: Pick<Quote, "id" | "revision" | "current">[];
+};
 function Workspace() {
   const { user } = useSession();
   const [params, navigate] = useSearchParams();
@@ -55,21 +84,54 @@ function Workspace() {
   const status = Object.hasOwn(labels, value) ? (value as Status) : "DRAFT";
   const client = useQueryClient();
   const key = ["quotations", user.id];
+  const term = (params.get("search") ?? "").slice(0, 200);
+  const [draftSearch, setDraftSearch] = useState<{
+    params: URLSearchParams;
+    value: string;
+  }>();
+  const input = draftSearch?.params === params ? draftSearch.value : term;
+  const requested = Number(params.get("page"));
+  const page =
+    Number.isInteger(requested) && requested > 0 && requested <= 100000
+      ? requested
+      : 1;
+  useEffect(() => {
+    if (input === term) return;
+    const timer = setTimeout(() => {
+      const next = new URLSearchParams({ status });
+      if (input) next.set("search", input);
+      navigate(next, { replace: true });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [input, term, status, navigate]);
   const list = useQuery({
-    queryKey: key,
-    queryFn: ({ signal }) => request<Quote[]>("", undefined, signal),
+    queryKey: [...key, "list", status, term, page],
+    queryFn: ({ signal }) =>
+      request<QuotePage>(
+        "?" + new URLSearchParams({ status, page: String(page), search: term }),
+        undefined,
+        signal,
+      ),
     refetchInterval: 60000,
   });
-  const choices = useQuery({
-    queryKey: [...key, "lookups"],
-    queryFn: ({ signal }) => request<Choices>("/lookups", undefined, signal),
-  });
+  function go(n: number) {
+    const next = new URLSearchParams(params);
+    next.set("page", String(n));
+    navigate(next);
+    select(undefined);
+    showHistory(undefined);
+  }
   const today = new Intl.DateTimeFormat("sv-SE", {
     timeZone: "Europe/Oslo",
   }).format(new Date());
-  const [term, search] = useState(params.get("search") ?? "");
+
   const [selected, select] = useState<number>();
-  const [dialog, open] = useState<{ source?: Quote; copy: boolean }>();
+  const [dialog, open] = useState<{ sourceId?: number; copy: boolean }>();
+  const choices = useQuery({
+    queryKey: [...key, "lookups"],
+    enabled: !!dialog,
+    queryFn: ({ signal }) => request<Choices>("/lookups", undefined, signal),
+  });
   const [notice, notify] = useState("");
   const [pdf, preview] = useState<{
     language: "en" | "nb";
@@ -78,28 +140,25 @@ function Workspace() {
     direct: boolean;
   }>();
   const [decision, decide] = useState<{ q: Quote; action: Action }>();
-  const [history, showHistory] = useState<number>();
-  const rows = (list.data ?? []).filter(
-    (q) =>
-      q.current &&
-      q.status === status &&
-      [
-        q.number,
-        q.customerName,
-        q.reference,
-        q.confirmationReference,
-        q.description,
-        q.contact,
-        q.limsJobs,
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(term.trim().toLowerCase()),
-  );
-  const current = rows.find((q) => q.id === selected) ?? rows[0];
-  const revisions =
-    list.data?.filter((q) => q.number === current?.number) ?? [];
-  const q = (history && revisions.find((q) => q.id === history)) || current;
+  const [history, showHistory] = useState<{ parent: number; id: number }>();
+  const rows = list.data?.rows ?? [];
+  const current = rows.find((row) => row.id === selected) ?? rows[0];
+  const activePage = list.data?.page ?? page;
+  const pages = list.data
+    ? Math.max(1, Math.ceil(list.data.count / list.data.pageSize))
+    : 1;
+  const detailId =
+    dialog?.sourceId ??
+    (history?.parent === current?.id ? history?.id : undefined) ??
+    current?.id;
+  const details = useQuery({
+    queryKey: [...key, "detail", detailId, current?.version, current?.status],
+    enabled: !!detailId,
+    queryFn: ({ signal }) =>
+      request<Details>("/" + detailId, undefined, signal),
+  });
+  const q = details.data?.quote;
+  const revisions = details.data?.revisions ?? [];
   const document = useMutation({
     mutationFn: async ({
       quote,
@@ -121,17 +180,19 @@ function Workspace() {
     },
     onSuccess: preview,
   });
-  function switchTo(s: Status, id?: number) {
-    navigate({ status: s });
+  function switchTo(s: Status, id?: number, filter = input) {
+    setDraftSearch(undefined);
+    navigate(filter ? { status: s, search: filter } : { status: s });
     select(id);
     showHistory(undefined);
     notify("");
     document.reset();
   }
   async function saved(row: Quote) {
-    await client.invalidateQueries({ queryKey: key });
-    search("");
-    switchTo(row.status, row.id);
+    await client.invalidateQueries({ queryKey: key, refetchType: "none" });
+    switchTo(row.status, row.id, row.number);
+    if (status === row.status && term === row.number && page === 1)
+      await list.refetch();
     notify(
       row.number +
         " · Revision " +
@@ -196,7 +257,7 @@ function Workspace() {
       issued || (active && (q.status === "REJECTED" || q.status === "EXPIRED")),
   };
   const mail = q?.documents[0]?.preview;
-  const error = list.error ?? choices.error ?? document.error;
+  const error = list.error ?? details.error ?? choices.error ?? document.error;
   return (
     <>
       <title>Quotations · Procura</title>
@@ -205,16 +266,13 @@ function Workspace() {
           className="bar [&_button]:px-1!"
           style={{ gap: 4, paddingInline: 8 }}
         >
-          <button
-            disabled={!choices.data}
-            onClick={() => open({ copy: false })}
-          >
+          <button disabled={!!dialog} onClick={() => open({ copy: false })}>
             <Plus size={15} />
             New Quotation
           </button>
           <button
-            disabled={!q || !choices.data}
-            onClick={() => open({ source: q, copy: true })}
+            disabled={!q || !!dialog}
+            onClick={() => q && open({ sourceId: q.id, copy: true })}
           >
             <Copy size={15} />
             Copy to New
@@ -285,9 +343,47 @@ function Workspace() {
             className="ml-auto w-64 max-w-full"
             placeholder="Quotation, customer, ref. or LIMS"
             aria-label="Search quotations"
-            value={term}
-            onChange={(e) => search(e.target.value)}
+            value={input}
+            maxLength={200}
+            onChange={(e) => {
+              setDraftSearch({ params, value: e.target.value });
+              select(undefined);
+              showHistory(undefined);
+            }}
           />
+        </div>
+        <div className="bar text-support">
+          <button
+            disabled={activePage <= 1 || list.isPending}
+            onClick={() => go(activePage - 1)}
+          >
+            Previous
+          </button>
+          <span>
+            Page {activePage} of {pages} · {list.data?.count ?? 0} quotations
+          </span>
+          <button
+            disabled={activePage >= pages || list.isPending}
+            onClick={() => go(activePage + 1)}
+          >
+            Next
+          </button>
+          {term && (
+            <button onClick={() => switchTo(status, undefined, "")}>
+              Clear search
+            </button>
+          )}
+          {!dialog && detailId && details.isPending && (
+            <span role="status">Loading details…</span>
+          )}
+          {dialog && (!choices.data || (dialog.sourceId && !q)) && (
+            <>
+              <span role="status">
+                {error ? "Unable to open quotation." : "Loading quotation…"}
+              </span>
+              <button onClick={() => open(undefined)}>Cancel</button>
+            </>
+          )}
         </div>
         {error && (
           <p role="alert" className="p-2">
@@ -339,13 +435,13 @@ function Workspace() {
                     showHistory(undefined);
                     notify("");
                   }}
-                  onDoubleClick={() => open({ source: r, copy: false })}
+                  onDoubleClick={() => open({ sourceId: r.id, copy: false })}
                 >
                   <td>
                     <button
                       className="underline"
-                      disabled={!choices.data}
-                      onClick={() => open({ source: r, copy: false })}
+                      disabled={!!dialog}
+                      onClick={() => open({ sourceId: r.id, copy: false })}
                     >
                       {r.number}
                     </button>
@@ -389,7 +485,11 @@ function Workspace() {
                   className={r.id === q.id ? "font-semibold underline" : ""}
                   onClick={() => {
                     select(current?.id);
-                    showHistory(r.current ? undefined : r.id);
+                    showHistory(
+                      r.current || !current
+                        ? undefined
+                        : { parent: current.id, id: r.id },
+                    );
                   }}
                 >
                   Rev. {r.revision}
@@ -397,8 +497,8 @@ function Workspace() {
                 </button>
               ))}
               <button
-                disabled={!choices.data}
-                onClick={() => open({ source: q, copy: false })}
+                disabled={!!dialog}
+                onClick={() => open({ sourceId: q.id, copy: false })}
               >
                 {q.status === "DRAFT" ? "Edit Draft" : "View Details"}
               </button>
@@ -472,17 +572,20 @@ function Workspace() {
           </>
         )}
       </section>
-      {dialog && choices.data && (
-        <QuotationDialog
-          {...dialog}
-          choices={choices.data}
-          departmentId={user.department.id}
-          close={(r) => {
-            open(undefined);
-            if (r) void saved(r);
-          }}
-        />
-      )}
+      {dialog &&
+        choices.data &&
+        (!dialog.sourceId || dialog.sourceId === q?.id) && (
+          <QuotationDialog
+            copy={dialog.copy}
+            source={dialog.sourceId ? q : undefined}
+            choices={choices.data}
+            departmentId={user.department.id}
+            close={(r) => {
+              open(undefined);
+              if (r) void saved(r);
+            }}
+          />
+        )}
       {decision && (
         <Decision
           {...decision}

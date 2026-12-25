@@ -577,6 +577,7 @@ model Quotation {
 
   @@unique([number, revision])
   @@index([current, status, validUntil])
+  @@index([current, status, number])
 }
 
 model QuotationLine {
@@ -660,6 +661,7 @@ model Shipment {
   updatedAt     DateTime          @updatedAt
 
   @@index([status, creatorId])
+  @@index([status, id])
   @@index([departmentId])
   @@index([orderId])
 }

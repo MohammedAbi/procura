@@ -3,7 +3,7 @@ import { pdfDisposition } from "../../lib/pdfName.js";
 import { previewEmail } from "./email.js";
 import { generatePdf } from "./documents.js";
 import { customerNumber } from "../customers/service.js";
-import { present } from "../suppliers/service.js";
+import { supplierLookup } from "../suppliers/service.js";
 import { saveFormOrder } from "./save.js";
 import { Router, json, type Response } from "express";
 import { z } from "zod";
@@ -80,6 +80,20 @@ export function purchaseRoutes(db: Database, production: boolean) {
           orderBy: { name: "asc" },
         }),
         db.supplier.findMany({
+          select: {
+            id: true,
+            name: true,
+            address: true,
+            postalCode: true,
+            city: true,
+            organization: true,
+            currency: true,
+            email: true,
+            contacts: true,
+            addresses: true,
+            deliveryDays: true,
+            approvalStatus: true,
+          },
           where: { active: true },
           orderBy: { name: "asc" },
         }),
@@ -104,35 +118,7 @@ export function purchaseRoutes(db: Database, production: boolean) {
       ]);
     res.json({
       data: {
-        suppliers: suppliers.map((row) => {
-          const {
-            id,
-            number,
-            name,
-            organization,
-            currency,
-            email,
-            contacts,
-            addresses,
-            deliveryDays,
-            approvalStatus,
-          } = present(row);
-          return {
-            address: row.address,
-            postalCode: row.postalCode,
-            city: row.city,
-            id,
-            number,
-            name,
-            organization,
-            currency,
-            email,
-            contacts,
-            addresses,
-            deliveryDays,
-            approvalStatus,
-          };
-        }),
+        suppliers: suppliers.map(supplierLookup),
         customerQuotations,
         customers: customers.map((c) => ({
           ...c,

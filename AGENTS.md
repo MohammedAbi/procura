@@ -2,17 +2,16 @@
 
 ## Internal Procurement, Customer Quotations and Shipment Management
 
-Version: 1.2
+Version: 1.3
 Application type: Fullstack Enterprise Web Application
 Architecture: Modular Monolith
 Development approach: Incremental, feature-based development
 
 ---
 
-## Current implementation through Phase 12.1
+## Current implementation through Phase 12.2D
 
-Phase 12.1 is implemented and tested locally. Phase 13 (Quality Assurance)
-is next. Keep the application in development mode until deployment review.
+Phase 12.2A–D is implemented and tested locally. Resume with 12.2E before Phase 13 (Quality Assurance). Keep the application in development mode until deployment review.
 
 The following decisions supersede conflicting requirements in the original
 specification and roadmap.
@@ -3234,6 +3233,41 @@ Use fictional data and simulated user roles.
 - F. Provide document history and cross-module audit search.
 - G. Explain restricted modules and use in-app confirmations for ordinary actions.
 - H. Provide contextual Help and a practical User Manual.
+
+## Phase 12.2 – API performance and resume checkpoint
+
+Resume after any interruption from the first unfinished item. Check Git status
+and preserve work in progress. Baseline commit 3e3dde5. Use only the isolated
+local test database for benchmarks. Keep authorization and financial checks live.
+
+- [x] A. Paginate and filter quotations on the server, including Oslo expiry and revision access.
+- [x] B. Reduce repeated database work without caching permissions between requests.
+- [x] C. Reduce lookup work on workspace load and refresh.
+- [x] D. Check query plans and add targeted indexes where justified.
+- [ ] E. Reduce list response sizes.
+- [ ] F. Tune frontend caching and background refresh.
+- [ ] G. Optimize audit searches.
+- [ ] H. Add performance monitoring and run representative load tests.
+
+### Resume at 12.2E
+
+A–D passed both builds, unit tests, MySQL integration tests and targeted browser checks.
+The workspace index migration is applied to local development and test databases.
+Keep the frontend and API together. Quotation lists return 25 current summaries
+per page and GET /quotations/{id} returns one authorized revision with revision links.
+Use the Oslo calendar for expiration. Recheck permissions on every request.
+
+E is partially implemented for quotations. Inspect shipment and PO list payloads
+next, especially embedded histories and large fields. Keep selected details,
+workflow actions, revision access and deep links intact. C defers quotation and
+shipment lookups until editing. Large editor directories still need bounded
+search as data grows. F should preserve explicit refresh and clear user data on logout.
+G should measure QT number searches over JSON audit details before changing storage.
+H should compare representative workloads on isolated data, including 10,000 POs,
+10,000 quotations, 5,000 shipments, 100,000 audit events and 20 concurrent users.
+The initial warm sequential timings in README are not a load test. Check the
+shipment query plan again at scale since MySQL did not consistently select the new index.
+Update this checkpoint when pausing or completing a batch.
 
 ## Phase 13 – Quality Assurance
 
