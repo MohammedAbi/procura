@@ -386,7 +386,11 @@ export function OrderInformation({
                       setValueAs: (v) => (v ? Number(v) : null),
                     })}
                   >
-                    <option value="">Any general approver</option>
+                    <option value="">
+                      {user.generalApprovers?.length
+                        ? "Any general approver"
+                        : "Department approval"}
+                    </option>
                     {chosen && !available.some((a) => a.id === chosen) && (
                       <option value={chosen}>
                         {getValues("requestedApprover")} (unavailable)
@@ -399,9 +403,11 @@ export function OrderInformation({
                     ))}
                   </select>
                   <span className="text-support text-secondary">
-                    {chosen
-                      ? "Only this person can approve. Other general approvers can return it for correction."
-                      : "Any one eligible approver can review this order."}
+                    {chosen && !available.some((a) => a.id === chosen)
+                      ? "This reviewer is unavailable. Clear the selection or choose an eligible reviewer."
+                      : chosen
+                        ? "Only this person can approve. Other general approvers can return it for correction."
+                        : "Any one eligible approver can review this order."}
                   </span>
                 </label>
               )}

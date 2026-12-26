@@ -1,3 +1,4 @@
+import { initializeRouting } from "./modules/departments/companyApproval.js";
 import { createApp } from "./app.js";
 import { readConfig } from "./config/env.js";
 import { database } from "./lib/db.js";
@@ -6,6 +7,7 @@ async function start() {
   const config = readConfig(process.env);
   const db = database(config.DATABASE_URL);
   await db.$connect();
+  await initializeRouting(db, process.env.PO_GENERAL_APPROVERS);
   const { app, store } = createApp(config, db);
   const server = app.listen(config.PORT, "127.0.0.1", () =>
     console.log("Procura API listening on port " + config.PORT),

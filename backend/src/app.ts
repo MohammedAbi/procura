@@ -26,7 +26,7 @@ import { authRoutes } from "./modules/auth/routes.js";
 
 export function createApp(config: Config, db: Database) {
   const app = express();
-  app.locals.generalApprovers = config.PO_GENERAL_APPROVERS;
+
   const secure = config.NODE_ENV === "production";
   const cookie = secure ? "__Host-procura" : "procura.sid";
   const store = new PrismaSessionStore(db, {
@@ -129,6 +129,10 @@ export function createApp(config: Config, db: Database) {
     pageSize: z.coerce.number().int().min(1).max(100).default(25),
   });
   api.use("/users", userRoutes(db));
+  const routingChange = z.object({
+    previous: z.array(z.string()).default([]),
+    current: z.array(z.string()),
+  });
   const accessState = z.object({
     roles: z.array(z.string()),
     grants: z.array(z.string()),
@@ -243,6 +247,10 @@ export function createApp(config: Config, db: Database) {
           ...(e.action === "USER_ACCESS_CHANGED" &&
           res.locals.user.permissions.includes("roles.read")
             ? { access: accessChange.safeParse(d).data }
+            : {}),
+          ...(e.action.startsWith("COMPANY_APPROVERS_") &&
+          res.locals.user.permissions.includes("departments.manage")
+            ? { routing: routingChange.safeParse(d).data }
             : {}),
           ...(e.action.startsWith("USER_") && typeof d?.username === "string"
             ? { account: d.username }

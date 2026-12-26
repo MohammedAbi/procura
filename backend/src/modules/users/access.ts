@@ -1,3 +1,4 @@
+import { checkRouting } from "../departments/companyApproval.js";
 import { Router, json } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
@@ -200,8 +201,10 @@ export function accessRoutes(db: Database) {
               user.active &&
               previous.roles.includes("APPROVER") &&
               !roles.includes("APPROVER")
-            )
+            ) {
+              await checkRouting(tx, actor.generalApprovers);
               await protectPending(tx, user, actor.generalApprovers, true);
+            }
             await tx.user.update({
               where: { id, version },
               data: {

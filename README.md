@@ -16,7 +16,7 @@ A quotation records what the customer pays. A purchase order records what the su
 
 ## Project status
 
-The Phase 13 functional and permissions review and the everyday registration improvements are complete locally. Phase 14.3 adds role and permission management. Phase 14.4 will move company-wide approver configuration into Administration. This is a development build. Email stays local and production PDF uploads remain disabled pending malware scanning.
+The Phase 13 functional and permissions review and the everyday registration improvements are complete locally. Phase 14.3 adds role and permission management. Phase 14.4 moves company-wide PO approvers into Administration. Approval limits are next. This is a development build. Email stays local and production PDF uploads remain disabled pending malware scanning.
 
 For an existing local installation, start the API with `npm run dev` in `backend/` and the web app with `npm run dev` in `frontend/` in a second terminal. Open [Procura](http://localhost:5173). Use **Help** in each module for step-by-step instructions.
 
@@ -55,7 +55,7 @@ Demo passwords come from the local seed configuration. Record numbers vary by da
 
 For an existing development installation, run `npm run migrate` and `npm run generate` in `backend` and restart the API. Leave existing users and records in place.
 
-1. Open **Administration → Departments → PO Approvers**. Check the active reviewers. In department mode, choose a primary and optionally an alternate or a delegate with an inclusive Oslo end date. In company-wide mode, the list is read-only and covers all departments. Submission requires an approver other than the creator.
+1. Open **Administration → Departments → PO Approvers**. Check the active reviewers. In department mode, choose a primary and optionally an alternate or a delegate with an inclusive Oslo end date. In company-wide mode, administrators select three reviewers for all departments. Submission requires an approver other than the creator.
 2. Open an accepted customer quotation in **Quotations**. In **Purchase Orders → New Order**, enable **Recharge to Customer** and select that revision. Enter supplier prices separately. Save, submit and have another eligible user approve. Follow the linked numbers with an account authorized for the destination.
 3. Select the approved PO and open **Supporting Documents** in Attachments. Upload a test PDF under the appropriate category. Supporting documents stay internal. Check **View History** after upload or removal.
 4. As Logistics, select an approved or received PO and click **Create Shipment**. Check the prefilled recipient, choose **External Analysis** and save a draft. Follow its PO link back. Draft, ready and shipped records prevent PO cancellation. Use **New Shipment** for independent deliveries.
@@ -143,7 +143,16 @@ The React workspace uses TanStack Query to load authorized purchase orders and s
 
 In **Purchase Orders → New Order → Internal Information**, leave **Approver (optional)** at **Any general approver** for a shared queue. One eligible person can approve or return the PO. Select a name to reserve approval for that person. All eligible general approvers can view pending orders and return them for correction with a reason. The selection stays in place on resubmission unless the creator changes it. Creators cannot review their own orders. A copied order starts with an open selection. The summary distinguishes the requested reviewer from the actual approver.
 
-To enable this mode, set `PO_GENERAL_APPROVERS` in `backend/.env` to three distinct comma-separated usernames, using the exact account spelling. Restart the API and refresh the browser. One local example uses DEMO02, DEMO04 and SUPERUSER. The standard seed creates DEMO01 through DEMO10, so this example requires a separately provisioned SUPERUSER. Each must already have active approval access. The setting grants no roles. An empty setting restores department routing. Resolve pending named assignments before removing a reviewer. If an assigned account becomes unavailable, the creator can cancel and reactivate the PO to select a replacement.
+### Configure PO approvers (Phase 14.4)
+
+1. Under **Administration → Users & Permissions**, ensure three active users in active departments have the Approver role. The standard seed has only two approvers.
+2. Open **Administration → Departments → PO Approvers**. Choose **All departments** under **Approval routing** and select three distinct reviewers. An unavailable reviewer must be replaced before saving a company-wide list.
+3. Enter your own administrator password, click **Save Routing** and confirm. Review the change in **Audit Log** by expanding the company approvers event. Changes apply on the next API request. Refresh any open workspace to see the current choices.
+4. Choose **By department** to restore the saved primary, alternate, delegate and default department assignments. Check the coverage warning and confirm the switch.
+
+Changing the list affects shared pending orders immediately. A pending named reviewer cannot be removed. Switching back is blocked if any named review is pending or a shared order would have no independent reviewer. Resolve those orders first. For drafts with an unavailable reviewer, clear or replace the selection before submission.
+
+**Upgrade**. Run `npm run migrate` and `npm run generate` in `backend`, then start the API with the existing environment. On first startup only, Procura imports the three legacy `PO_GENERAL_APPROVERS` usernames in order. A blank setting starts in department mode. Verify the assignments in Administration before retiring the old setting. Later restarts read MySQL, including a saved switch to department mode. No reseeding or restart is needed for future routing edits.
 
 ## Purchase order VAT
 

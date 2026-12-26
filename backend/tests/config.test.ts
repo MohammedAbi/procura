@@ -1,3 +1,4 @@
+import { legacyReviewers } from "../src/modules/departments/companyApproval.js";
 import { expect, it } from "vitest";
 import { readConfig } from "../src/config/env.js";
 import { hashPassword } from "../src/modules/auth/password.js";
@@ -13,8 +14,6 @@ it("uses the default port", () => {
   expect(readConfig(valid).PORT).toBe(3001);
 });
 it.each([
-  { PO_GENERAL_APPROVERS: "one,two" },
-  { PO_GENERAL_APPROVERS: "one,two,ONE" },
   { SESSION_SECRET: "short" },
   { DATABASE_URL: "invalid" },
   { NODE_ENV: "production" },
@@ -33,3 +32,18 @@ it("salts each Argon2id hash independently", async () => {
   expect(await verify(first, password)).toBe(true);
   expect(await verify(first, "wrong")).toBe(false);
 });
+
+it("accepts only an empty legacy setting or three distinct names", () => {
+  expect(legacyReviewers.parse(undefined)).toEqual([]);
+  expect(legacyReviewers.parse("one, two ,three")).toEqual([
+    "one",
+    "two",
+    "three",
+  ]);
+});
+it.each(["one,two", "one,two,ONE", "one,,three"])(
+  "rejects invalid legacy reviewer list %s",
+  (v) => {
+    expect(legacyReviewers.safeParse(v).success).toBe(false);
+  },
+);

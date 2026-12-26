@@ -9,6 +9,7 @@ import { UserDialog, type Account } from "./UserDialog";
 import { client, api } from "../../services/http";
 type Event = {
   account?: string;
+  routing?: { previous: string[]; current: string[] };
   access?: {
     previous: { roles: string[]; grants: string[] };
     current: { roles: string[]; grants: string[] };
@@ -88,6 +89,17 @@ function AuditRows({ events }: { events: Event[] }) {
                 <span>
                   UTC <code>{date.toISOString()}</code>
                 </span>
+                {event.routing && (
+                  <div className="basis-full whitespace-normal">
+                    Before ·{" "}
+                    {event.action.endsWith("INITIALIZED")
+                      ? "Initial setup"
+                      : event.routing.previous.join(", ") || "By department"}
+                    <br />
+                    After ·{" "}
+                    {event.routing.current.join(", ") || "By department"}
+                  </div>
+                )}
                 {event.access && (
                   <div className="basis-full whitespace-normal">
                     {(["previous", "current"] as const).map((k) => (

@@ -45,12 +45,7 @@ export function authRoutes(db: Database, cookie: string, secure: boolean) {
     async (req, res) => {
       const input = credentials.parse(req.body);
       const account = await authenticate(db, input.username, input.password);
-      const user = await identity(
-        db,
-        account.id,
-        account.version,
-        req.app.locals.generalApprovers,
-      );
+      const user = await identity(db, account.id, account.version);
       await sessionOperation((done) => req.session.regenerate(done));
       await db.auditLog.create({
         data: { actorId: account.id, action: "LOGIN" },

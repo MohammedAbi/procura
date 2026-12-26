@@ -1,3 +1,4 @@
+import { assignedNames } from "../departments/companyApproval.js";
 import type { RoleName } from "../../generated/prisma/client.js";
 import { approvalDepartments } from "../departments/approvals.js";
 import { verify } from "@node-rs/argon2";
@@ -41,15 +42,13 @@ export async function authenticate(
 export function unauthorized() {
   return new ApiError(401, "AUTH_REQUIRED", "Sign in to continue.");
 }
-export async function identity(
-  db: Database,
-  id: number,
-  version: number,
-  generalApprovers: string[] = [],
-) {
+export async function identity(db: Database, id: number, version: number) {
   // Resolve live account state and permissions together on each authenticated request.
   const rows = await db.$queryRaw<
     {
+      reviewer1: string | null;
+      reviewer2: string | null;
+      reviewer3: string | null;
       username: string;
       displayName: string;
       departmentId: number;
@@ -58,9 +57,9 @@ export async function identity(
       permissionCode: string | null;
     }[]
   >`
-    SELECT u.username, u.displayName, u.departmentId, d.name AS departmentName,
+    SELECT ca.reviewer1,ca.reviewer2,ca.reviewer3,u.username, u.displayName, u.departmentId, d.name AS departmentName,
            r.name AS roleName, p.code AS permissionCode
-    FROM User u
+    FROM User u JOIN CompanyApproval ca ON ca.id=1
     JOIN Department d ON d.id=u.departmentId AND d.active=1
     LEFT JOIN (
       SELECT ur.userId, ur.roleId, rp.permissionId FROM UserRole ur
@@ -87,7 +86,7 @@ export async function identity(
     username: first.username,
     displayName: first.displayName,
     department,
-    generalApprovers,
+    generalApprovers: assignedNames(first),
     approvalDepartments: permissions.has("orders.approve.department")
       ? await approvalDepartments(db, { id, department })
       : [],

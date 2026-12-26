@@ -1,3 +1,4 @@
+import { checkRouting } from "../departments/companyApproval.js";
 import { generalReviewers, approvers } from "../departments/approvals.js";
 import { rateFor } from "../rates/service.js";
 import {
@@ -25,6 +26,7 @@ export async function transition(
   const active = o.lines.filter((l) => !l.cancelled);
   const where = { id: o.id };
   async function reviewers() {
+    await checkRouting(tx, a.generalApprovers);
     if (!a.generalApprovers.length)
       return o.requestedApproverId === null && o.departmentId
         ? approvers(tx, o.departmentId)

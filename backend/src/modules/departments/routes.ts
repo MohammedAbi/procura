@@ -1,5 +1,13 @@
+import { rateLimit } from "express-rate-limit";
+import { checkPassword } from "../auth/recovery.js";
+import {
+  assignedNames,
+  checkRouting,
+  routingInput,
+  saveRouting,
+} from "./companyApproval.js";
 import { ApiError } from "../../middleware/errors.js";
-import { generalReviewers, coverage, policy, assign } from "./approvals.js";
+import { coverage, policy, assign } from "./approvals.js";
 import { Router, json } from "express";
 import { z } from "zod";
 import type { Database } from "../../lib/db.js";
@@ -16,16 +24,43 @@ export function departmentRoutes(db: Database) {
     "/approval-policies",
     requireAccount(db, "departments.manage"),
     async (_, res) => {
-      const names = res.locals.user.generalApprovers;
-      res.json({
-        data: names.length
-          ? {
-              general: true,
-              users: await generalReviewers(db, names),
-              departments: [],
-            }
-          : await coverage(db),
+      const data = await db.$transaction(async (tx) => {
+        const config = await tx.companyApproval.findUniqueOrThrow({
+          where: { id: 1 },
+        });
+        const names = assignedNames(config);
+        return {
+          ...(await coverage(tx)),
+          general: names.length > 0,
+          names,
+          version: config.version,
+        };
       });
+      res.json({ data });
+    },
+  );
+  router.post(
+    "/approval-policies/company",
+    requireAccount(db, "departments.manage"),
+    rateLimit({
+      windowMs: 900000,
+      limit: 10,
+      skipSuccessfulRequests: true,
+      legacyHeaders: false,
+      standardHeaders: true,
+      message: {
+        error: { code: "ROUTING_LIMIT", message: "Please try again later." },
+      },
+    }),
+    json({ limit: "4kb" }),
+    async (req, res) => {
+      const input = routingInput.parse(req.body);
+      const admin = await checkPassword(
+        db,
+        req.session.account!,
+        input.currentPassword,
+      );
+      res.json({ data: await saveRouting(db, admin, input) });
     },
   );
   router.post(
@@ -39,14 +74,15 @@ export function departmentRoutes(db: Database) {
           "GENERAL_APPROVAL",
           "Company-wide approval is enabled.",
         );
-      const data = await db.$transaction((tx) =>
-        assign(
+      const data = await db.$transaction(async (tx) => {
+        await checkRouting(tx, []);
+        return assign(
           tx,
           id.parse(req.params.id),
           res.locals.user.id,
           policy.parse(req.body),
-        ),
-      );
+        );
+      });
       res.json({ data });
     },
   );

@@ -1,3 +1,4 @@
+import { initializeRouting } from "../src/modules/departments/companyApproval.js";
 import { checkUsers } from "./users.integration.js";
 import { checkShipments } from "./shipments.integration.js";
 import { checkQuotations } from "./quotations.integration.js";
@@ -259,13 +260,23 @@ try {
     } finally {
       await linked.store.shutdown();
     }
-    const pooled = createApp(
-      { ...config, PO_GENERAL_APPROVERS: ["DEMO02", "DEMO04", "DEMO03"] },
-      database(config.DATABASE_URL),
-    );
+    const pooled = createApp(config, database(config.DATABASE_URL));
+    const original = await orderDb.companyApproval.findUniqueOrThrow({
+      where: { id: 1 },
+    });
     try {
+      await orderDb.companyApproval.update({
+        where: { id: 1 },
+        data: { version: 0 },
+      });
+      await initializeRouting(orderDb, "DEMO02,DEMO04,DEMO03");
+      await initializeRouting(orderDb, "ignored after import");
       await checkGeneralApprovals(pooled.app, orderDb, origin, password, data);
     } finally {
+      await orderDb.companyApproval.update({
+        where: { id: 1 },
+        data: original,
+      });
       await pooled.store.shutdown();
     }
     const rateDb = database(config.DATABASE_URL);

@@ -1647,6 +1647,34 @@ export async function checkGeneralApprovals(
   const path = base + "/" + assigned.id;
   await owner.send(path + "/submit", { version: 1 });
   const admin = await client("DEMO10");
+  const settings = "/api/v1/approval-policies";
+  const routing = settings + "/company";
+  const config = (await admin.agent.get(settings).expect(200)).body.data;
+  assert.deepEqual(config.names, ["DEMO02", "DEMO04", "DEMO03"]);
+  const change = {
+    version: config.version,
+    reviewers: [],
+    currentPassword: password,
+  };
+  await first.send(routing, change, 403);
+  await admin.send(routing, { ...change, currentPassword: "wrong" }, 422);
+  await admin.send(
+    routing,
+    { ...change, reviewers: [first.user.id, first.user.id, second.user.id] },
+    400,
+  );
+  await admin.send(
+    routing,
+    { ...change, reviewers: [first.user.id, second.user.id, owner.user.id] },
+    422,
+  );
+  await admin.send(routing, change, 409);
+  assert.equal(
+    (await db.purchaseOrder.findUniqueOrThrow({ where: { id: assigned.id } }))
+      .requestedApproverId,
+    second.user.id,
+  );
+
   await admin.send(
     "/api/v1/users/" + second.user.id,
     await deactivation(db, second.user.id),
@@ -1706,6 +1734,37 @@ export async function checkGeneralApprovals(
   await owner.send(thirdPath + "/approve", { version: 2 }, 403);
   await db.userRole.create({ data: grant });
   try {
+    // Change a reviewer while the shared order is pending. Established sessions
+    // must pick up both the added and removed reviewer on the next request.
+    const replacement = await client("DEMO01");
+    const temporary = { userId: replacement.user.id, roleId: role.id };
+    await db.userRole.create({ data: temporary });
+    try {
+      await admin.send(routing, {
+        ...change,
+        reviewers: [first.user.id, owner.user.id, replacement.user.id],
+      });
+      await second.agent.get(thirdPath).expect(404);
+      await replacement.agent.get(thirdPath).expect(200);
+    } finally {
+      await db.userRole.delete({ where: { userId_roleId: temporary } });
+      await replacement.send("/api/v1/auth/logout", {}, 204);
+    }
+    change.version++;
+    const newIds = [owner.user.id, second.user.id, first.user.id];
+    await admin.send(routing, { ...change, reviewers: newIds });
+    await admin.send(routing, { ...change, reviewers: newIds }, 409);
+    assert.deepEqual(
+      (await first.agent.get("/api/v1/auth/me").expect(200)).body.data
+        .generalApprovers,
+      ["DEMO03", "DEMO04", "DEMO02"],
+    );
+    const audit = await db.auditLog.findFirstOrThrow({
+      where: { action: "COMPANY_APPROVERS_UPDATED" },
+      orderBy: { id: "desc" },
+    });
+    assert.equal(audit.actorId, admin.user.id);
+    assert(!JSON.stringify(audit.detail).includes(password));
     const reviewers = (await first.agent.get(base + "/lookups").expect(200))
       .body.data.approvers;
     assert(reviewers.some((u: { id: number }) => u.id === owner.user.id));

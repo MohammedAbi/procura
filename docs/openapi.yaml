@@ -879,7 +879,50 @@ paths:
       security: [{ session: [] }]
       responses:
         "200":
-          description: Department coverage and eligible users, or general=true with company-wide reviewers and an empty departments list.
+          description: Department coverage and eligible users, plus general (company mode), names (ordered reviewer usernames) and version. Saved department settings remain available in both modes.
+        default:
+          $ref: "#/components/responses/Error"
+  /approval-policies/company:
+    post:
+      summary: Change company-wide PO routing or restore department routing
+      description: Requires departments.manage and the current administrator password. Preserves pending named approvals and independent review.
+      security: [{ session: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, reviewers, currentPassword]
+              properties:
+                version: { type: integer, minimum: 0 }
+                currentPassword: { type: string, minLength: 1, maxLength: 256, writeOnly: true }
+                reviewers:
+                  type: array
+                  description: Three eligible user IDs in display order or an empty list for department routing
+                  uniqueItems: true
+                  items: { type: integer, minimum: 1 }
+                  oneOf:
+                    - { maxItems: 0 }
+                    - { minItems: 3, maxItems: 3 }
+      responses:
+        "200":
+          description: Saved routing version
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      version: { type: integer }
+        "409":
+          description: Stale version or a pending order would lose its reviewer
         default:
           $ref: "#/components/responses/Error"
   "/approval-policies/{id}":

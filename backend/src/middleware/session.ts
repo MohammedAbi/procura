@@ -30,12 +30,7 @@ export function requireAccount(
     const account = req.session.account;
     if (!account || Date.now() - account.issued >= 8 * 60 * 60 * 1000)
       throw unauthorized();
-    const user = await identity(
-      db,
-      account.id,
-      account.version,
-      req.app.locals.generalApprovers,
-    );
+    const user = await identity(db, account.id, account.version);
     if (permission && !user.permissions.includes(permission))
       throw new ApiError(403, "FORBIDDEN", "Permission denied.");
     res.locals.user = user;

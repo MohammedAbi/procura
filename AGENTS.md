@@ -2,21 +2,24 @@
 
 ## Internal Procurement, Customer Quotations and Shipment Management
 
-Version: 1.6
+Version: 1.8
 Application type: Fullstack Enterprise Web Application
 Architecture: Modular Monolith
 Development approach: Incremental, feature-based development
 
 ---
 
-## Current implementation through Phase 14.3
+## Current implementation through Phase 14.4
 
 Phase 12.2A–H and the local Phase 13 functional, permissions and registration reviews are complete.
 Phase 14.1 added user administration. Phase 14.2 added password changes and
 administrator-assisted recovery. Phase 14.3 added per-user roles and additional permissions.
-Next is Phase 14.4, moving the three company-wide PO approver assignments
-from PO_GENERAL_APPROVERS to Administration. Preserve pending assignments,
-department fallback, shared returns and independent review during migration.
+Phase 14.4 moved company-wide routing to Administration → Departments → PO Approvers.
+Import PO_GENERAL_APPROVERS only on first startup after migration. The database
+is authoritative from then on, including when department routing is restored.
+Preserve independent review, shared returns and all pending assignments.
+Next is Phase 14.5, approval amount limits. Agree the currency basis, threshold
+boundaries and fallback routing before enforcing limits. See section 48.
 
 Keep Employee as the baseline. Require roles.manage and reauthentication to
 change another account’s access. Derive effective permissions from role and
@@ -1804,7 +1807,7 @@ when a receipt reversal creates remaining quantities.
 - Unit prices cannot be negative.
 - Discounts must be between 0 and 100.
 - Users cannot approve their own orders. Block submission without another eligible approver.
-- With PO_GENERAL_APPROVERS configured, three existing active approvers cover all departments. A blank selection allows any one eligible reviewer. A named assignment restricts approval to that reviewer. All eligible general approvers except the creator can return a pending order with a reason. Keep the actual approver separate. Never allow self-approval.
+- With All departments selected in PO Approvers, three existing active approvers cover all departments. A blank selection allows any one eligible reviewer. A named assignment restricts approval to that reviewer. All eligible general approvers except the creator can return a pending order with a reason. Keep the actual approver separate. Never allow self-approval.
 - In department mode, active department policies replace default department approvers. Primary and alternate can act immediately. Delegation ends after the selected Oslo date.
 - Approval requires appropriate authorization.
 - Pending orders are locked for normal editing.
@@ -3345,6 +3348,122 @@ Review deployment configuration, backup restoration and migration rollback
 in staging. Keep production upload restrictions until scanner integration
 is validated. Complete cross-browser, screen-reader and zoom checks before
 claiming accessibility conformance. See README for the local verification scope.
+
+---
+
+## Expanded roadmap after Phase 13
+
+Follow the branch workflow above for each phase. The unchecked items are planned.
+After verification, record checks, limitations and the next unfinished item.
+
+Prioritize user access, master data, essential daily workflows and communication,
+then security, release testing and deployment. Schedule reports and optional
+integrations according to business needs. The roadmap alone does not authorize
+sending messages, enabling production uploads or deploying the application.
+
+## Phase 14 – User and access management
+
+Use **Administration → Users & Permissions** for accounts and access.
+Enforce permissions on the server and audit administrative changes.
+
+- [x] 14.1 Create and edit users, assign departments, and deactivate or reactivate accounts. Preserve historical ownership and prevent administrator lockout.
+- [x] 14.2 Support password changes, resets and account recovery. Verify that deactivated accounts lose access.
+- [x] 14.3 Assign roles and manage permissions. Show effective access for each user and test denied actions.
+- [x] 14.4 Move the three company-wide approver assignments from `PO_GENERAL_APPROVERS` into Administration. Preserve department routing and existing pending assignments during migration.
+- [ ] 14.5 Introduce configurable approval amount limits. Define currency conversion, threshold boundaries and routing before enforcing limits.
+- [ ] 14.6 Show last login and account activity to authorized administrators.
+
+Retain exclusive named approval, shared approval when no name is selected,
+returns by any eligible independent reviewer and the prohibition on self-review.
+Verify that a change of approvers cannot leave pending orders without a reviewer.
+
+### Phase 14.4 verification and remaining gaps
+
+- Verify routing changes with existing sessions, an ineligible reviewer, duplicate
+  choices, stale edits, named pending orders and a switch back to department rules.
+  The MySQL suite and Chromium checks cover these cases across the two test paths.
+- No amount-based routing is enforced yet. The audit log records authentication
+  events but the user directory still lacks a last-login field and activity view.
+- Keep purchase categories separate from retired catalogue data. Carrier names,
+  services and units are still manual. Address these under Phase 15.
+- Browser checks during development are local. A committed Playwright suite,
+  GitHub Actions checks, staging recovery and production scanning remain open.
+
+## Phase 15 – Master data management
+
+Extend existing registers and settings. Keep historical documents unchanged
+when defaults change. Retain manual lines and the retired catalogue decision.
+
+- [ ] 15.1 Manage purchase categories.
+- [ ] 15.2 Manage carriers and shipping services.
+- [ ] 15.3 Manage units of measurement while retaining whole item quantities.
+- [ ] 15.4 Manage reusable delivery and return addresses.
+- [ ] 15.5 Manage payment terms and customer defaults.
+- [ ] 15.6 Extend reusable supplier and customer message templates in both document languages.
+- [ ] 15.7 Manage application defaults and document how personal settings override them.
+
+## Phase 16 – Everyday workflows
+
+- [ ] 16.1 Add personal preferences and default values.
+- [ ] 16.2 Save and reuse searches and filters.
+- [ ] 16.3 Mark favourite suppliers and customers.
+- [ ] 16.4 Create reusable order and quotation templates. Clear transaction identifiers and review copied dates and prices.
+- [ ] 16.5 Recover unsaved drafts without exposing them to another user or overwriting newer versions.
+- [ ] 16.6 Complete keyboard shortcuts and focus handling from section 43.
+- [ ] 16.7 Warn about potential duplicate orders while allowing legitimate repeat purchases.
+- [ ] 16.8 Support appropriate batch actions with authorization and clear results for each record.
+
+## Phase 17 – Notifications and communication
+
+Keep notifications discreet and preserve the compact homepage.
+
+- [ ] 17.1 Notify eligible reviewers about approval requests and creators about returns and approvals.
+- [ ] 17.2 Add reminders for overdue POs, expiring quotations and outstanding shipment deliveries.
+- [ ] 17.3 Integrate explicitly authorized outbound email and delivery history. Preserve local previews during development and prevent duplicate sends.
+
+## Phase 18 – Search, reporting and export
+
+Use dedicated filterable tables. Apply the same record and field permissions
+to searches, reports and exports as to the source modules.
+
+- [ ] 18.1 Search across PO, QT and SH numbers.
+- [ ] 18.2 Export authorized results to Excel and CSV.
+- [ ] 18.3 Report purchases by department, supplier and period, outstanding deliveries and rechargeable expenditure.
+- [ ] 18.4 Report quotation acceptance by revision and shipment costs by currency and period.
+
+## Phase 19 – Security and data protection
+
+- [ ] 19.1 Integrate attachment malware scanning and verify that unsafe or unscanned production uploads remain blocked.
+- [ ] 19.2 Implement database and document backups and demonstrate restoration in isolation.
+- [ ] 19.3 Agree and implement retention policies for records, documents and logs.
+- [ ] 19.4 Add session administration and revocation.
+- [ ] 19.5 Review security logging, monitoring and audit integrity.
+- [ ] 19.6 Review production secrets, access and rotation procedures.
+- [ ] 19.7 Evaluate Microsoft Entra ID through OpenID Connect if required.
+
+## Phase 20 – Testing and release readiness
+
+- [ ] 20.1 Commit a repeatable Playwright suite covering section 47 and the linked quotation, PO and shipment workflow.
+- [ ] 20.2 Run builds, type checks, linting and automated tests through GitHub Actions.
+- [ ] 20.3 Verify supported browsers, keyboard navigation, screen readers and zoom through 200%.
+- [ ] 20.4 Repeat the Phase 12.2 benchmark with larger datasets and representative reads and writes.
+- [ ] 20.5 Rehearse migrations, rollback and recovery in staging.
+- [ ] 20.6 Complete user acceptance testing by role and record outstanding release risks.
+
+## Phase 21 – Production deployment
+
+- [ ] 21.1 Prepare staging and a separate production database without demo accounts or fictional data.
+- [ ] 21.2 Configure the domain, HTTPS, proxy, cookies and application origins.
+- [ ] 21.3 Automate deployment and document release verification and rollback.
+- [ ] 21.4 Configure monitoring, alerts, scheduled backups and periodic restore checks.
+- [ ] 21.5 Finish administrator documentation and the employee user manual.
+- [ ] 21.6 Obtain release approval, deploy and verify the core workflows.
+
+### Optional future integrations
+
+Consider LIMS, accounting or ERP, electronic invoicing (EHF), Microsoft 365,
+carrier APIs and barcode or QR code support after evaluating operational needs.
+The core workflows must remain usable without these integrations.
 
 ---
 

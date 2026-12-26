@@ -775,3 +775,12 @@ model OrderFile {
  deletedAt DateTime?
  @@index([orderId])
 }
+
+// Immutable usernames preserve legacy assignments even while a reviewer is unavailable.
+model CompanyApproval {
+  id        Int     @id
+  version   Int     @default(0)
+  reviewer1 String? @db.VarChar(64)
+  reviewer2 String? @db.VarChar(64)
+  reviewer3 String? @db.VarChar(64)
+}

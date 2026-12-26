@@ -1,3 +1,4 @@
+import { checkRouting } from "../departments/companyApproval.js";
 import { z } from "zod";
 import { Prisma } from "../../generated/prisma/client.js";
 import type { Database } from "../../lib/db.js";
@@ -160,6 +161,7 @@ export async function saveAccount(db: Database, actor: Actor, input: Input) {
               "You cannot deactivate yourself or change your own department.",
             );
           if (previous.active && (!active || moving)) {
+            await checkRouting(tx, actor.generalApprovers);
             if (!active || !actor.generalApprovers.length)
               await protectPending(
                 tx,
