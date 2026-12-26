@@ -2,7 +2,7 @@
 
 ## Internal Procurement, Customer Quotations and Shipment Management
 
-Version: 1.5
+Version: 1.6
 Application type: Fullstack Enterprise Web Application
 Architecture: Modular Monolith
 Development approach: Incremental, feature-based development
@@ -36,6 +36,29 @@ specification and roadmap.
 - Keep production PDF uploads disabled until malware scanning is available.
   Run integration tests only against the isolated local test database.
   Never commit local credentials, generated documents or database exports.
+
+## Git workflow for every change
+
+Use `main` as the default branch and the integration point for verified work.
+
+1. Before editing, check the current branch and working tree. Preserve any
+   unfinished work. Fetch `origin` and fast-forward local `main` to `origin/main`.
+   If the histories diverge, resolve that safely before starting new work.
+2. Always create a fresh branch from the latest `origin/main` for each new
+   feature. Use `feature/<short-description>` for features, `fix/<short-description>`
+   for fixes and `docs/<short-description>` for documentation. Never start a
+   feature from another feature branch or reuse a completed branch.
+3. Keep related work on its own branch through testing and review. Never
+   commit feature work directly to `main`. An unfinished change stays on its
+   branch, even if it has already been committed or pushed.
+4. Before merging, fetch `origin/main` again, integrate any intervening changes
+   and verify the combined result. Run the applicable checks in section 50.
+   For documentation-only changes, review the diff and validate affected links,
+   instructions and formatting. Fix failures before merging.
+5. Once the work is verified and approved, merge the branch into `main`,
+   respecting repository protections. Push the result, verify the remote
+   commit and synchronize local `main`. Never force-push `main`.
+6. Start the next feature on a new branch from the updated `origin/main`.
 
 # 1. PROJECT OVERVIEW
 
