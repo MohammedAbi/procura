@@ -1,3 +1,4 @@
+import { PasswordAction } from "../../components/PasswordAction";
 import { Spinner } from "../../components/ui/Spinner";
 import { accessMessage } from "../../app/config/navigation";
 import { useSession } from "../../app/providers/session";
@@ -150,6 +151,7 @@ export function HomePage() {
         <Link className={action + " hover:bg-navigation"} to="/help">
           <BookOpen size={16} aria-hidden /> User Manual
         </Link>
+        <PasswordAction mode="change" className={action} />
         <button
           type="button"
           className={action + " sm:ms-auto"}

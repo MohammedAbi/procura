@@ -9,10 +9,17 @@ Development approach: Incremental, feature-based development
 
 ---
 
-## Current implementation through the Phase 13 registration review
+## Current implementation through Phase 14.2
 
 Phase 12.2A–H and the local Phase 13 functional, permissions and registration reviews are complete.
-Next is release readiness and deployment review. Keep the application in development
+Phase 14.1 added user administration. Phase 14.2 added password changes and
+administrator-assisted recovery. Next is Phase 14.3, role and permission management.
+Preserve the Employee default, self-management safeguards and pending approval coverage.
+Require administrator reauthentication for resets and independent identity verification
+before sharing a single-use code. Keep codes out of logs, URLs and email.
+Changing credentials must invalidate sessions. Test expiry, replay, concurrent
+redemption and inactive accounts against the isolated test database.
+Keep the application in development
 mode. Do not enable production uploads, external email or deployment as part of QA.
 
 The following decisions supersede conflicting requirements in the original

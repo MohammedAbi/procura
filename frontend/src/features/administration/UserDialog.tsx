@@ -1,3 +1,4 @@
+import { PasswordAction } from "../../components/PasswordAction";
 import { useRef, useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { api } from "../../services/http";
@@ -231,6 +232,14 @@ export function UserDialog({
           )}
         </fieldset>
         <footer className="bar justify-end">
+          {account?.active && !self && !dirty && (
+            <PasswordAction
+              mode="reset"
+              className="mr-auto"
+              target={account}
+              onReset={() => close(account)}
+            />
+          )}
           <button disabled={save.isPending || !departments.data || !dirty}>
             {save.isPending ? (
               <Spinner label="Saving user" />

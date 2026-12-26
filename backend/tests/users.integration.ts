@@ -83,8 +83,51 @@ export async function checkUsers(
   await admin.post(url, { ...edit, version: 3 }).expect(200);
   await transferred.agent.get("/api/v1/auth/me").expect(401);
   const restored = await login(input.username, input.password);
-  await admin.post(url, { ...edit, active: false, version: 4 }).expect(200);
+  const change = "/api/v1/auth/change-password",
+    reset = "/api/v1/auth/reset-password",
+    recover = "/api/v1/auth/recover";
+  const next = randomUUID(),
+    final = randomUUID();
+  const update = { currentPassword: input.password, password: next };
+  const issue = { id: account.id, version: 4, currentPassword: password };
+  await restored
+    .post(reset, { ...issue, currentPassword: input.password })
+    .expect(403);
+  await restored
+    .post(change, { ...update, currentPassword: "wrong" })
+    .expect(422);
+  await restored.post(change, { ...update, password: "weak" }).expect(400);
+  await restored.post(change, update).expect(204);
   await restored.agent.get("/api/v1/auth/me").expect(401);
+  await login(input.username, input.password, 401);
+  const changed = await login(input.username, next);
+  await admin.post(reset, { ...issue, id: self.id }).expect(403);
+  await admin.post(reset, { ...issue, currentPassword: "wrong" }).expect(422);
+  const expired = (await admin.post(reset, issue).expect(200)).body.data.code;
+  await changed.agent.get("/api/v1/auth/me").expect(401);
+  await login(input.username, next, 401);
+  await db.user.update({
+    where: { id: account.id },
+    data: { recoveryExpires: new Date(0) },
+  });
+  await admin.post(recover, { code: expired, password: final }).expect(422);
+  async function issueCode(version: number): Promise<string> {
+    return (await admin.post(reset, { ...issue, version }).expect(200)).body
+      .data.code;
+  }
+  const replaced = await issueCode(5);
+  const code = await issueCode(6);
+  await admin.post(recover, { code: replaced, password: final }).expect(422);
+  const attempt = () => admin.post(recover, { code, password: final });
+  const responses = await Promise.all([attempt(), attempt()]);
+  assert.deepEqual(responses.map((r) => r.status).sort(), [204, 422]);
+  await attempt().expect(422);
+  await login(input.username, final);
+  const revoked = await issueCode(7);
+  await admin.post(url, { ...edit, active: false, version: 8 }).expect(200);
+  await admin.post(recover, { code: revoked, password: final }).expect(422);
+  await admin.post(reset, { ...issue, version: 9 }).expect(409);
+  await login(input.username, final, 401);
   const events = await db.auditLog.findMany({
     where: {
       action: { startsWith: "USER_" },
@@ -99,10 +142,25 @@ export async function checkUsers(
       "USER_UPDATE",
       "USER_DEACTIVATE",
       "USER_REACTIVATE",
+      "USER_PASSWORD_CHANGED",
+      "USER_PASSWORD_RESET",
+      "USER_PASSWORD_RESET",
+      "USER_PASSWORD_RESET",
+      "USER_PASSWORD_RECOVERED",
+      "USER_PASSWORD_RESET",
       "USER_DEACTIVATE",
     ],
   );
-  assert(!JSON.stringify(events).includes(input.password));
+  for (const secret of [
+    input.password,
+    next,
+    final,
+    code,
+    replaced,
+    revoked,
+    expired,
+  ])
+    assert(!JSON.stringify(events).includes(secret));
   console.log(
     "User management, permissions, stale changes, sessions and audit passed.",
   );

@@ -16,7 +16,7 @@ A quotation records what the customer pays. A purchase order records what the su
 
 ## Project status
 
-The Phase 13 functional and permissions review and the everyday registration improvements are complete locally. Release readiness and deployment review are next. This is a development build. Email stays local and production PDF uploads remain disabled pending malware scanning.
+The Phase 13 functional and permissions review and the everyday registration improvements are complete locally. Phase 14.2 covers administrator-assisted password recovery. Role management is next. This is a development build. Email stays local and production PDF uploads remain disabled pending malware scanning.
 
 For an existing local installation, start the API with `npm run dev` in `backend/` and the web app with `npm run dev` in `frontend/` in a second terminal. Open [Procura](http://localhost:5173). Use **Help** in each module for step-by-step instructions.
 
@@ -216,7 +216,18 @@ Run `npm run migrate` and `npm run generate` in `backend` before starting an exi
 3. Click a username to change the display name, department or status. Choose **Save Changes** and confirm any status change. A department or status change invalidates existing sessions. Reactivation preserves roles and the password.
 4. Check **Audit Log** for the actor and affected username. Deactivation preserves record ownership. Resolve pending assignments first if the change would leave a named order or review queue without an eligible approver.
 
-Only an administrator with management access can change accounts. Another administrator must change your own department or status. Usernames are permanent. Password resets and role editing are scheduled for phases 14.2 and 14.3.
+Only an administrator with management access can change accounts. Another administrator must change your own department or status. Usernames are permanent. Role editing is scheduled for Phase 14.3.
+
+### Password changes and account recovery (Phase 14.2)
+
+Apply the database migration and regenerate Prisma as above before restarting the backend. No reseeding is needed.
+
+- **Home → Change Password** requires your current password. Choose a different password with 16–256 characters. Save and sign in again on each device.
+- **Administrator**. Verify the requester’s identity independently. Open **Administration → Users & Permissions**, click the active username and choose **Reset Password** before editing any profile fields. Confirm with your own password and click **Issue Recovery Code**. This immediately disables the old password and signs the user out everywhere. Give the code directly to the verified user through a private channel. It appears once. Closing the dialog does not undo the reset.
+- **User**. Choose **Forgot Password?** at sign-in. Paste the code within 15 minutes, enter your new password twice and click **Save Password**. Sign in using your existing username.
+- A lost or expired code requires a fresh reset. A replacement code, department transfer or deactivation invalidates an outstanding code. Reactivating an account after an interrupted reset requires a new code. Administrators need another administrator to recover a forgotten password. Maintain a second active administrator for coverage.
+
+Recovery does not send email. Only code digests and expiration times are stored. The audit log records changes, resets and completed recovery without credentials.
 
 Select a department’s active cost centre count to open its centres, or use All Cost Centres. On a draft PO, select a supplier and choose Supplier Details to view or edit their record without replacing custom order contact fields. Authorized buyers can also choose Cannot find the supplier? → New Supplier.
 

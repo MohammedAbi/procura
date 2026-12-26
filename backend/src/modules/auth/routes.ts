@@ -1,3 +1,4 @@
+import { passwordRoutes } from "./recovery.js";
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
@@ -24,6 +25,7 @@ export function authRoutes(db: Database, cookie: string, secure: boolean) {
     noFields.parse(req.query);
     next();
   });
+  router.use(passwordRoutes(db));
   router.get("/csrf", (req, res) => {
     req.session.csrf ??= token();
     res.json({ data: { csrfToken: req.session.csrf } });

@@ -1,3 +1,4 @@
+import { PasswordAction } from "../../components/PasswordAction";
 import { Spinner } from "../../components/ui/Spinner";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type ReactNode } from "react";
@@ -96,6 +97,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
             >
               {login.isPending ? <Spinner label="Signing in" /> : "Sign In"}
             </button>
+            <PasswordAction mode="recover" className="underline" />
           </div>
         </form>
       </main>

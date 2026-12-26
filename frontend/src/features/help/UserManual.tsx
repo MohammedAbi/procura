@@ -37,6 +37,8 @@ const topics = [
     "administration",
     "Administration",
     [
+      "To change your own password, choose Home → Change Password. After saving, sign in again. If you forgot it, ask another administrator for a code and choose Forgot Password? on the sign-in screen.",
+      "To reset an active account, verify the requester’s identity. Open the username and choose Reset Password. Confirm with your own password. This disables the old password and signs the user out immediately. Share the single-use code privately. It expires in 15 minutes.",
       "In Users & Permissions, search by username, name or department. Administrators can choose New User to create an Employee account. Select an active department and enter the same password twice (at least 16 characters).",
       "Click a username to change the name, department or status. A department or status change signs the user out. Deactivation keeps their records. Resolve any blocking approvals first. Another administrator must change your own status or department.",
       "Under Departments, open PO Approvers to review coverage. With company-wide approval, the three configured reviewers cover every department. In department mode, choose a primary approver, an alternate and optionally a temporary delegate with an inclusive end date. Active assignments replace the normal department list.",

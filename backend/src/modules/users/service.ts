@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Prisma } from "../../generated/prisma/client.js";
 import type { Database } from "../../lib/db.js";
 import { ApiError } from "../../middleware/errors.js";
-import { hashPassword } from "../auth/password.js";
+import { hashPassword, newPassword } from "../auth/password.js";
 import {
   approvalDepartments,
   approvers,
@@ -23,11 +23,7 @@ export const createAccount = profile.extend({
     .string()
     .trim()
     .regex(/^[A-Za-z0-9._-]{1,64}$/),
-  password: z
-    .string()
-    .min(16)
-    .max(256)
-    .refine((value) => value.trim().length >= 16),
+  password: newPassword,
 });
 export const updateAccount = profile.extend({
   version: z.int().positive(),
@@ -184,6 +180,9 @@ export async function saveAccount(db: Database, actor: Actor, input: Input) {
               departmentId,
               active,
               version: { increment: 1 },
+              ...(moving || active !== previous.active
+                ? { recoveryDigest: null, recoveryExpires: null }
+                : {}),
               sessionVersion:
                 moving || active !== previous.active
                   ? { increment: 1 }
