@@ -271,7 +271,7 @@ export function OrderInformation({
                 />
               )}
             </div>
-            <div className="grid min-w-0 content-start gap-2">
+            <div className="grid min-w-0 items-start gap-2 min-[571px]:row-span-3 min-[571px]:grid-rows-subgrid">
               <label>
                 Supplier Contact Person
                 <input
@@ -300,7 +300,7 @@ export function OrderInformation({
               {field("email", "Email", "email")}
               {field("supplierRef", "Supplier Reference")}
             </div>
-            <div className="grid min-w-0 content-start gap-2">
+            <div className="grid min-w-0 items-start gap-2 min-[571px]:row-span-5 min-[571px]:grid-rows-subgrid">
               <label>
                 Delivery Location
                 <select
@@ -362,7 +362,7 @@ export function OrderInformation({
         <fieldset>
           <legend>Internal Information</legend>
           <div className="fields">
-            <div className="grid min-w-0 content-start gap-2">
+            <div className="grid min-w-0 items-start gap-2 min-[571px]:row-span-3 min-[571px]:grid-rows-subgrid">
               <label>
                 Department
                 <input
@@ -420,7 +420,7 @@ export function OrderInformation({
                 </select>
               </label>
             </div>
-            <div className="grid min-w-0 content-start gap-2">
+            <div className="grid min-w-0 items-start gap-2 min-[571px]:row-span-3 min-[571px]:grid-rows-subgrid">
               <label>
                 Product Category (required for approval)
                 <select {...register("category")}>

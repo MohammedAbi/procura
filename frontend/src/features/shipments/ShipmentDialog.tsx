@@ -69,6 +69,9 @@ export function ShipmentDialog({
     data.packages.map((p) => p.description),
     500,
   );
+  const [showTracking, setShowTracking] = useState(
+    () => !!(!copy && (source?.tracking || source?.shippingDate)),
+  );
   const [dirty, mark] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const save = useMutation({
@@ -185,115 +188,119 @@ export function ShipmentDialog({
             className="min-w-0 grid gap-3"
             disabled={locked || save.isPending}
           >
-            <div className="grid lg:grid-cols-2 gap-3">
-              <section className="border border-line p-3">
-                <h2>Recipient</h2>
-                {linked && (
-                  <p className="text-support mb-2">
-                    {linked.orderNumber} ·{" "}
-                    {initialSupplier
-                      ? "Check the supplier address before dispatch."
-                      : "Enter the recipient address."}{" "}
-                    Delivery does not record a PO receipt.
-                  </p>
-                )}
-                <div className="grid items-start sm:grid-cols-2 gap-2">
-                  <div className="min-w-0">
-                    <label>
-                      Purchase Order (optional)
-                      <select
-                        name="orderId"
-                        value={data.orderId ?? ""}
-                        onChange={(e) =>
-                          update(
-                            linkOrder(
-                              data,
-                              Number(e.target.value) || null,
-                              options,
-                            ),
-                          )
-                        }
-                      >
-                        <option value="">No purchase order</option>
-                        {options.orders.map((o) => (
-                          <option key={o.id} value={o.id}>
-                            {o.orderNumber} ·{" "}
-                            {
-                              options.suppliers.find(
-                                (s) => s.id === o.supplierId,
-                              )?.name
-                            }
-                          </option>
-                        ))}
-                        {source?.order &&
-                          !options.orders.some(
-                            (o) => o.id === source.orderId,
-                          ) && (
-                            <option value={source.orderId ?? ""}>
-                              {source.order.orderNumber} (unavailable)
-                            </option>
-                          )}
-                      </select>
-                    </label>
-                    {supplierRecipient && recipientChanged && !locked && (
-                      <button
-                        type="button"
-                        className="mt-2"
-                        onClick={() => update(supplierRecipient)}
-                      >
-                        Use PO supplier as recipient
-                      </button>
-                    )}
-                  </div>
-                  {!locked && (
-                    <>
+            {linked && (
+              <p className="text-support">
+                {linked.orderNumber} ·{" "}
+                {initialSupplier
+                  ? "Check the supplier address before dispatch."
+                  : "Enter the recipient address."}{" "}
+                Delivery does not record a PO receipt.
+              </p>
+            )}
+            <div className="grid lg:grid-cols-2 gap-x-3 gap-y-2">
+              <section className="min-w-0 border border-line p-3 lg:grid lg:row-span-6 lg:grid-rows-subgrid">
+                <h2 className="lg:mb-0!">Recipient</h2>
+                <div className="grid sm:grid-cols-2 gap-2 lg:row-span-5 lg:grid-rows-subgrid">
+                  <div className="grid sm:col-span-2 sm:grid-cols-2 gap-x-2 gap-y-1 items-start">
+                    <div
+                      className={locked ? "sm:col-span-2 min-w-0" : "min-w-0"}
+                    >
                       <label>
-                        Recipient lookup
+                        Purchase Order (optional)
                         <select
-                          value=""
-                          onChange={(e) => {
-                            const [group, id] = e.target.value.split(":");
-                            const records =
-                              group === "customer"
-                                ? options.customers
-                                : options.suppliers;
-                            const found = records.find(
-                              (r) => r.id === Number(id),
-                            );
-                            if (found) update(recipient(found));
-                          }}
+                          name="orderId"
+                          value={data.orderId ?? ""}
+                          onChange={(e) =>
+                            update(
+                              linkOrder(
+                                data,
+                                Number(e.target.value) || null,
+                                options,
+                              ),
+                            )
+                          }
                         >
-                          <option value="">Customer or supplier</option>
-                          <optgroup label="Customers">
-                            {options.customers.map((r) => (
-                              <option key={r.id} value={"customer:" + r.id}>
-                                {r.name}
+                          <option value="">No purchase order</option>
+                          {options.orders.map((o) => (
+                            <option key={o.id} value={o.id}>
+                              {o.orderNumber} ·{" "}
+                              {
+                                options.suppliers.find(
+                                  (s) => s.id === o.supplierId,
+                                )?.name
+                              }
+                            </option>
+                          ))}
+                          {source?.order &&
+                            !options.orders.some(
+                              (o) => o.id === source.orderId,
+                            ) && (
+                              <option value={source.orderId ?? ""}>
+                                {source.order.orderNumber} (unavailable)
                               </option>
-                            ))}
-                          </optgroup>
-                          <optgroup label="Suppliers and laboratories">
-                            {options.suppliers.map((r) => (
-                              <option key={r.id} value={"supplier:" + r.id}>
-                                {r.name}
-                              </option>
-                            ))}
-                          </optgroup>
+                            )}
                         </select>
                       </label>
-                      <p className="sm:col-span-2 text-support">
-                        {supplier && data.company !== supplier.name
-                          ? "Recipient differs from the PO supplier. Check the delivery address."
-                          : "Select a saved recipient or enter a one-off address below."}
-                      </p>
-                    </>
-                  )}
-                  <div className="grid min-w-0 content-start gap-2">
+                      {supplierRecipient && recipientChanged && !locked && (
+                        <button
+                          type="button"
+                          className="mt-2"
+                          onClick={() => update(supplierRecipient)}
+                        >
+                          Use PO supplier as recipient
+                        </button>
+                      )}
+                    </div>
+                    {!locked && (
+                      <>
+                        <label>
+                          Recipient lookup
+                          <select
+                            value=""
+                            onChange={(e) => {
+                              const [group, id] = e.target.value.split(":");
+                              const records =
+                                group === "customer"
+                                  ? options.customers
+                                  : options.suppliers;
+                              const found = records.find(
+                                (r) => r.id === Number(id),
+                              );
+                              if (found) update(recipient(found));
+                            }}
+                          >
+                            <option value="">Customer or supplier</option>
+                            <optgroup label="Customers">
+                              {options.customers.map((r) => (
+                                <option key={r.id} value={"customer:" + r.id}>
+                                  {r.name}
+                                </option>
+                              ))}
+                            </optgroup>
+                            <optgroup label="Suppliers and laboratories">
+                              {options.suppliers.map((r) => (
+                                <option key={r.id} value={"supplier:" + r.id}>
+                                  {r.name}
+                                </option>
+                              ))}
+                            </optgroup>
+                          </select>
+                        </label>
+                        <p className="sm:col-span-2 text-support">
+                          {supplier && data.company !== supplier.name
+                            ? "Recipient differs from the PO supplier. Check the delivery address."
+                            : "Select a saved recipient or enter a one-off address below."}
+                        </p>
+                      </>
+                    )}
+                  </div>
+                  <div className="grid min-w-0 items-start content-start gap-2 sm:grid-rows-subgrid sm:row-span-4">
                     {field("company", "Company", 150)}
                     {field("contact", "Contact Person", 150)}
                     {field("telephone", "Telephone", 50)}
                     {field("email", "Email", 254, "email")}
                   </div>
-                  <div className="grid min-w-0 content-start gap-2">
+                  <div className="grid min-w-0 items-start content-start gap-2 sm:grid-rows-subgrid sm:row-span-4">
                     {field("address", "Street Address", 300)}
                     {field("postalCode", "Postal Code", 24)}
                     {field("city", "City", 100)}
@@ -301,10 +308,24 @@ export function ShipmentDialog({
                   </div>
                 </div>
               </section>
-              <section className="border border-line p-3">
-                <h2>Sender and Transport</h2>
-                <div className="grid items-start sm:grid-cols-2 gap-2">
-                  <div className="grid min-w-0 content-start gap-2">
+              <section className="min-w-0 border border-line p-3 lg:grid lg:row-span-6 lg:grid-rows-subgrid">
+                <h2 className="flex flex-wrap items-center justify-between gap-1 lg:mb-0!">
+                  Sender and Transport
+                  {!locked && (
+                    <button
+                      type="button"
+                      className="h-auto! border-0! px-0! text-support font-normal underline"
+                      aria-expanded={showTracking}
+                      onClick={() => setShowTracking(!showTracking)}
+                    >
+                      {showTracking
+                        ? "Hide tracking and shipping date"
+                        : "Show tracking and shipping date"}
+                    </button>
+                  )}
+                </h2>
+                <div className="grid sm:grid-cols-2 gap-2 lg:row-span-5 lg:grid-rows-subgrid">
+                  <div className="grid min-w-0 items-start content-start gap-2 sm:grid-rows-subgrid sm:row-span-5">
                     <label>
                       Shipment Purpose
                       <select
@@ -355,7 +376,7 @@ export function ShipmentDialog({
                     </label>
                     {field("senderAddress", "Return Address", 600)}
                   </div>
-                  <div className="grid min-w-0 content-start gap-2">
+                  <div className="grid min-w-0 items-start content-start gap-2 sm:grid-rows-subgrid sm:row-span-5">
                     {field("carrier", "Carrier", 100)}
                     <datalist id="carriers">
                       {[...trackingSites.keys()].map((name) => (
@@ -364,22 +385,17 @@ export function ShipmentDialog({
                     </datalist>
                     {field("method", "Shipping Method", 100)}
                     {field("expected", "Expected Delivery", 10, "date")}
-                    <details
-                      open={
-                        !!(!copy && (source?.tracking || source?.shippingDate))
-                      }
-                    >
-                      <summary className="cursor-pointer">
-                        Tracking number and shipping date
-                      </summary>
-                      <div className="grid gap-2 mt-2">
+                    {showTracking ? (
+                      <>
                         {field("tracking", "Tracking Number", 150)}
                         {field("shippingDate", "Shipping Date", 10, "date")}
-                      </div>
-                    </details>
-                    <p className="text-support text-secondary">
-                      You can enter tracking and the shipping date at dispatch.
-                    </p>
+                      </>
+                    ) : (
+                      <p className="sm:row-span-2 text-support text-secondary">
+                        You can enter tracking and the shipping date at
+                        dispatch.
+                      </p>
+                    )}
                   </div>
                 </div>
               </section>

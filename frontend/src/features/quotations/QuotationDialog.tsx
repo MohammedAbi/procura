@@ -251,8 +251,8 @@ export function QuotationDialog({
             disabled={locked || save.isPending}
             className="min-w-0 grid gap-3"
           >
-            <div className="grid items-start gap-3 md:grid-cols-3">
-              <div className="grid min-w-0 content-start gap-2">
+            <div className="grid gap-x-3 gap-y-2 md:grid-cols-3">
+              <div className="grid min-w-0 items-start gap-2 md:row-span-5 md:grid-rows-subgrid">
                 <h2>Customer</h2>
                 <label>
                   Customer *
@@ -325,7 +325,7 @@ export function QuotationDialog({
                 {field("email", "Email", 254, "email")}
                 {field("address", "Address", 500)}
               </div>
-              <div className="grid min-w-0 content-start gap-2">
+              <div className="grid min-w-0 items-start gap-2 md:row-span-5 md:grid-rows-subgrid">
                 <h2>Quotation Details</h2>
                 <label>
                   Department *
@@ -356,7 +356,7 @@ export function QuotationDialog({
                 {field("validUntil", "Valid Until", 10, "date")}
                 {field("reference", "Customer Reference")}
               </div>
-              <div className="grid min-w-0 content-start gap-2">
+              <div className="grid min-w-0 items-start gap-2 md:row-span-5 md:grid-rows-subgrid">
                 <h2>Terms and Language</h2>
                 {field("turnaround", "Turnaround Time", 120)}
                 {field("terms", "Payment Terms", 120)}
