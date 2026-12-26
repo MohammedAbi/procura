@@ -32,7 +32,7 @@ const stale = () =>
     "STALE",
     "Account unavailable or changed. Refresh and try again.",
   );
-async function checkPassword(
+export async function checkPassword(
   db: Database,
   session: { id: number; version: number },
   value: string,

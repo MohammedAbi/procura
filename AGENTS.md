@@ -9,11 +9,21 @@ Development approach: Incremental, feature-based development
 
 ---
 
-## Current implementation through Phase 14.2
+## Current implementation through Phase 14.3
 
 Phase 12.2A–H and the local Phase 13 functional, permissions and registration reviews are complete.
 Phase 14.1 added user administration. Phase 14.2 added password changes and
-administrator-assisted recovery. Next is Phase 14.3, role and permission management.
+administrator-assisted recovery. Phase 14.3 added per-user roles and additional permissions.
+Next is Phase 14.4, moving the three company-wide PO approver assignments
+from PO_GENERAL_APPROVERS to Administration. Preserve pending assignments,
+department fallback, shared returns and independent review during migration.
+
+Keep Employee as the baseline. Require roles.manage and reauthentication to
+change another account’s access. Derive effective permissions from role and
+individual grants on each request. Never grant approval or administrative
+authority through individual grants. Audit before and after values, invalidate
+sessions and recovery codes, and reject changes that strand pending reviews.
+Test denied actions and revocation as well as successful assignments.
 Preserve the Employee default, self-management safeguards and pending approval coverage.
 Require administrator reauthentication for resets and independent identity verification
 before sharing a single-use code. Keep codes out of logs, URLs and email.

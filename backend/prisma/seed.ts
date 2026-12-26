@@ -29,6 +29,7 @@ const permissions: Record<RoleName, string[]> = {
     "users.read",
     "users.manage",
     "roles.read",
+    "roles.manage",
     "audit.read",
   ],
 };

@@ -442,6 +442,16 @@ paths:
                           type: object
                           properties:
                             name: { type: string }
+                        grants:
+                          type: array
+                          description: Additional grants visible with roles.read
+                          items:
+                            type: object
+                            properties:
+                              permission:
+                                type: object
+                                properties:
+                                  code: { type: string }
                         roles:
                           type: array
                           items: { type: object }
@@ -531,6 +541,84 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /users/roles:
+    get:
+      summary: List role permissions, available individual grants and potential PO approval scope with roles.read
+      security: [{ session: [] }]
+      parameters:
+        - name: userId
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Access options for the selected account
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      version: { type: integer }
+                      scope: { type: array, items: { type: string } }
+                      grants: { type: array, items: { type: string } }
+                      roles:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            name: { type: string }
+                            permissions: { type: array, items: { type: string } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /users/{id}/access:
+    post:
+      summary: Replace another account’s roles and additional grants with roles.manage and administrator reauthentication
+      security: [{ session: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, roles, grants, currentPassword]
+              properties:
+                version: { type: integer, minimum: 1 }
+                currentPassword: { type: string, minLength: 1, maxLength: 256, writeOnly: true }
+                roles:
+                  type: array
+                  uniqueItems: true
+                  contains: { const: EMPLOYEE }
+                  items:
+                    type: string
+                    enum: [EMPLOYEE, APPROVER, PURCHASING_MANAGER, LOGISTICS, SALES, ADMINISTRATOR]
+                grants:
+                  type: array
+                  uniqueItems: true
+                  description: Exclude permissions already granted by the selected roles
+                  items:
+                    type: string
+                    enum: [customers.manage, quotations.manage, shipments.manage, receipts.create, receipts.reverse, suppliers.manage, rates.manage]
+      responses:
+        "204": { description: Any change invalidates sessions and recovery codes }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
   /exchange-rates:
     get:
       summary: Read a monthly exchange rate register

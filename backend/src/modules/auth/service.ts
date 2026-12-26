@@ -62,10 +62,14 @@ export async function identity(
            r.name AS roleName, p.code AS permissionCode
     FROM User u
     JOIN Department d ON d.id=u.departmentId AND d.active=1
-    LEFT JOIN UserRole ur ON ur.userId=u.id
-    LEFT JOIN Role r ON r.id=ur.roleId
-    LEFT JOIN RolePermission rp ON rp.roleId=r.id
-    LEFT JOIN Permission p ON p.id=rp.permissionId
+    LEFT JOIN (
+      SELECT ur.userId, ur.roleId, rp.permissionId FROM UserRole ur
+      LEFT JOIN RolePermission rp ON rp.roleId=ur.roleId WHERE ur.userId=${id}
+      UNION ALL
+      SELECT userId, NULL, permissionId FROM UserPermission WHERE userId=${id}
+    ) rightsList ON rightsList.userId=u.id
+    LEFT JOIN Role r ON r.id=rightsList.roleId
+    LEFT JOIN Permission p ON p.id=rightsList.permissionId
     WHERE u.id=${id} AND u.active=1 AND u.sessionVersion=${version}
     ORDER BY r.id, p.id
   `;

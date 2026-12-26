@@ -75,6 +75,7 @@ model User {
   departmentId       Int
   department         Department                     @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   roles              UserRole[]
+  grants             UserPermission[]
   rates              ExchangeRate[]
   events             AuditLog[]
   createdAt          DateTime                       @default(now())
@@ -103,6 +104,16 @@ model Permission {
   id    Int              @id @default(autoincrement())
   code  String           @unique @db.VarChar(80)
   roles RolePermission[]
+  grants UserPermission[]
+}
+
+model UserPermission {
+  userId       Int
+  permissionId Int
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([userId, permissionId])
 }
 
 model UserRole {

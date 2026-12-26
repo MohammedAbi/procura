@@ -49,7 +49,7 @@ function conflict(message: string): never {
 
 // Only a department's default reviewers depend on their home department.
 // Explicit policy assignments remain valid on a transfer.
-async function protectPending(
+export async function protectPending(
   tx: Tx,
   account: Account,
   names: string[],
@@ -62,7 +62,9 @@ async function protectPending(
       select: { id: true },
     }))
   )
-    conflict("Resolve this user's named approvals before deactivation.");
+    conflict(
+      "Resolve this user's named approvals before removing approval access.",
+    );
   const scopes = names.length
     ? [undefined]
     : deactivating

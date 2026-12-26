@@ -129,6 +129,14 @@ export function createApp(config: Config, db: Database) {
     pageSize: z.coerce.number().int().min(1).max(100).default(25),
   });
   api.use("/users", userRoutes(db));
+  const accessState = z.object({
+    roles: z.array(z.string()),
+    grants: z.array(z.string()),
+  });
+  const accessChange = z.object({
+    previous: accessState,
+    current: accessState,
+  });
   const auditQuery = pagination.extend({
     direction: z.enum(["asc", "desc"]).default("desc"),
     document: z
@@ -232,6 +240,10 @@ export function createApp(config: Config, db: Database) {
             : null);
         return {
           ...e,
+          ...(e.action === "USER_ACCESS_CHANGED" &&
+          res.locals.user.permissions.includes("roles.read")
+            ? { access: accessChange.safeParse(d).data }
+            : {}),
           ...(e.action.startsWith("USER_") && typeof d?.username === "string"
             ? { account: d.username }
             : {}),

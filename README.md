@@ -16,7 +16,7 @@ A quotation records what the customer pays. A purchase order records what the su
 
 ## Project status
 
-The Phase 13 functional and permissions review and the everyday registration improvements are complete locally. Phase 14.2 covers administrator-assisted password recovery. Role management is next. This is a development build. Email stays local and production PDF uploads remain disabled pending malware scanning.
+The Phase 13 functional and permissions review and the everyday registration improvements are complete locally. Phase 14.3 adds role and permission management. Phase 14.4 will move company-wide approver configuration into Administration. This is a development build. Email stays local and production PDF uploads remain disabled pending malware scanning.
 
 For an existing local installation, start the API with `npm run dev` in `backend/` and the web app with `npm run dev` in `frontend/` in a second terminal. Open [Procura](http://localhost:5173). Use **Help** in each module for step-by-step instructions.
 
@@ -216,7 +216,19 @@ Run `npm run migrate` and `npm run generate` in `backend` before starting an exi
 3. Click a username to change the display name, department or status. Choose **Save Changes** and confirm any status change. A department or status change invalidates existing sessions. Reactivation preserves roles and the password.
 4. Check **Audit Log** for the actor and affected username. Deactivation preserves record ownership. Resolve pending assignments first if the change would leave a named order or review queue without an eligible approver.
 
-Only an administrator with management access can change accounts. Another administrator must change your own department or status. Usernames are permanent. Role editing is scheduled for Phase 14.3.
+Only an administrator with management access can change accounts. Another administrator must change your own department or status. Usernames are permanent.
+
+### Roles and permissions (Phase 14.3)
+
+Apply migrations and regenerate Prisma before restarting the backend. The migration adds individual grants and gives Administrators `roles.manage`. It preserves existing role assignments.
+
+1. Open **Administration → Users & Permissions**, find the user and click **Manage permissions**. Your own row has **View permissions**. Only another administrator can change your access.
+2. Choose roles. Employee is required. Approver, Purchasing Manager, Logistics, Sales and Administrator add their existing permissions. Approval also requires an eligible department or company-wide assignment.
+3. For a narrower task, select an additional permission. For example, **Manage customers** gives an Employee access to Customers without granting Quotations. Permissions included in a role are checked and locked. Saving removes overlapping individual grants. After removing a role, select any tasks that should remain.
+4. Check **Access after saving**, enter your administrator password, click **Save Access** and confirm **Update Access**. The user must sign in again. Outstanding recovery codes are invalidated.
+5. In **Audit Log**, search for **USER ACCESS CHANGED** and expand the event to compare assignments. Resolve any named or otherwise uncovered pending approvals before removing a required Approver.
+
+Individual grants cover customers, quotations, shipments, supplier management, exchange rates, receipt registration and reversal. Receipt permissions also expose approved and received orders across departments. Disabled accounts and inactive departments block sign-in regardless of assignments.
 
 ### Password changes and account recovery (Phase 14.2)
 

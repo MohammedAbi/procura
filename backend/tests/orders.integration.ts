@@ -1435,6 +1435,16 @@ export async function checkLinkedWorkflows(
     await deactivation(db, other.user.id),
     409,
   );
+  await admin.send(
+    "/api/v1/users/" + other.user.id + "/access",
+    {
+      version: (await deactivation(db, other.user.id)).version,
+      roles: ["EMPLOYEE"],
+      grants: [],
+      currentPassword: password,
+    },
+    409,
+  );
   await admin.send(policyPath, { ...assignment, version: 2 });
   await other.send(queuePath + "/approve", { version: 2 });
   await admin.send(policyPath, { ...assignment, version: 3, active: false });
@@ -1640,6 +1650,16 @@ export async function checkGeneralApprovals(
   await admin.send(
     "/api/v1/users/" + second.user.id,
     await deactivation(db, second.user.id),
+    409,
+  );
+  await admin.send(
+    "/api/v1/users/" + second.user.id + "/access",
+    {
+      version: (await deactivation(db, second.user.id)).version,
+      roles: ["EMPLOYEE"],
+      grants: [],
+      currentPassword: password,
+    },
     409,
   );
   const pending = await first.agent

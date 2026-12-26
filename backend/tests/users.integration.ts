@@ -128,6 +128,71 @@ export async function checkUsers(
   await admin.post(recover, { code: revoked, password: final }).expect(422);
   await admin.post(reset, { ...issue, version: 9 }).expect(409);
   await login(input.username, final, 401);
+  const qa = { ...input, username: "QA_" + randomUUID() };
+  const target = (await admin.post(path, qa).expect(201)).body.data;
+  const access = path + "/" + target.id + "/access";
+  const original = await login(qa.username, qa.password);
+  const requestAccess = {
+    version: 1,
+    roles: ["EMPLOYEE", "LOGISTICS"],
+    grants: ["customers.manage"],
+    currentPassword: password,
+  };
+  await original.agent.get(path + "/roles?userId=" + target.id).expect(403);
+  await original.agent.get("/api/v1/customers").expect(403);
+  await original
+    .post(access, { ...requestAccess, currentPassword: qa.password })
+    .expect(403);
+  await admin.agent.get(path + "/roles?userId=" + target.id).expect(200);
+  await admin.post(path + "/" + id + "/access", requestAccess).expect(403);
+  await admin.post(access, { ...requestAccess, roles: ["SALES"] }).expect(400);
+  await admin
+    .post(access, { ...requestAccess, grants: ["users.manage"] })
+    .expect(400);
+  await admin
+    .post(access, { ...requestAccess, grants: ["shipments.manage"] })
+    .expect(422);
+  await admin
+    .post(access, { ...requestAccess, currentPassword: "wrong" })
+    .expect(422);
+  await admin.post(access, requestAccess).expect(204);
+  await admin.post(access, requestAccess).expect(409);
+  await original.agent.get("/api/v1/auth/me").expect(401);
+  const granted = await login(qa.username, qa.password);
+  const effective = (await granted.agent.get("/api/v1/auth/me").expect(200))
+    .body.data.permissions;
+  assert(
+    effective.includes("shipments.manage") &&
+      effective.includes("customers.manage") &&
+      !effective.includes("roles.manage"),
+  );
+  await granted.agent.get("/api/v1/customers").expect(200);
+  await granted.agent.get("/api/v1/quotations").expect(403);
+  await admin
+    .post(access, {
+      ...requestAccess,
+      version: 2,
+      roles: ["EMPLOYEE"],
+      grants: [],
+    })
+    .expect(204);
+  await granted.agent.get("/api/v1/auth/me").expect(401);
+  const removed = await login(qa.username, qa.password);
+  await removed.agent.get("/api/v1/customers").expect(403);
+  const history = await db.auditLog.findMany({
+    where: {
+      action: "USER_ACCESS_CHANGED",
+      detail: { path: "$.username", equals: qa.username },
+    },
+  });
+  assert.equal(history.length, 2);
+  assert(!JSON.stringify(history).includes(password));
+  await admin
+    .post(path + "/" + target.id, { ...edit, active: false, version: 3 })
+    .expect(200);
+  console.log(
+    "Role assignment, grants, revocation, authorization and audit passed.",
+  );
   const events = await db.auditLog.findMany({
     where: {
       action: { startsWith: "USER_" },

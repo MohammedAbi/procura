@@ -15,7 +15,8 @@ export type Account = {
   username: string;
   displayName: string;
   active: boolean;
-  department: { name: string };
+  department: { name: string; active: boolean };
+  grants?: { permission: { code: string } }[];
   roles?: {
     role: { name: string; permissions: { permission: { code: string } }[] };
   }[];

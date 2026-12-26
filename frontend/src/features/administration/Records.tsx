@@ -1,3 +1,4 @@
+import { AccessDialog } from "./AccessDialog";
 import { Spinner } from "../../components/ui/Spinner";
 import { Fragment, useState } from "react";
 import { ArrowDown, ArrowUp, Minus, Plus } from "lucide-react";
@@ -8,6 +9,10 @@ import { UserDialog, type Account } from "./UserDialog";
 import { client, api } from "../../services/http";
 type Event = {
   account?: string;
+  access?: {
+    previous: { roles: string[]; grants: string[] };
+    current: { roles: string[]; grants: string[] };
+  };
   id: number;
   createdAt: string;
   actor: { username: string } | null;
@@ -83,6 +88,18 @@ function AuditRows({ events }: { events: Event[] }) {
                 <span>
                   UTC <code>{date.toISOString()}</code>
                 </span>
+                {event.access && (
+                  <div className="basis-full whitespace-normal">
+                    {(["previous", "current"] as const).map((k) => (
+                      <div key={k}>
+                        <strong>{k === "previous" ? "Before" : "After"}</strong>{" "}
+                        · {event.access![k].roles.join(", ")} · Additional
+                        permissions:{" "}
+                        {event.access![k].grants.join(", ") || "None"}
+                      </div>
+                    ))}
+                  </div>
+                )}
                 {event.status && (
                   <span>
                     Status code <code>{event.status}</code>
@@ -96,14 +113,12 @@ function AuditRows({ events }: { events: Event[] }) {
     );
   });
 }
-function userRow(user: Account, edit?: (user: Account) => void) {
-  const permissions = [
-    ...new Set(
-      user.roles?.flatMap((r) =>
-        r.role.permissions.map((p) => p.permission.code),
-      ),
-    ),
-  ].sort();
+function userRow(
+  user: Account,
+  access: (user: Account) => void,
+  canAssign: boolean,
+  edit?: (user: Account) => void,
+) {
   return (
     <tr key={user.id}>
       <td>
@@ -123,15 +138,10 @@ function userRow(user: Account, edit?: (user: Account) => void) {
           "—"}
       </td>
       <td>
-        {permissions.length ? (
-          <details>
-            <summary className="cursor-pointer underline">
-              View permissions
-            </summary>
-            {permissions.map((code) => (
-              <div key={code}>{code}</div>
-            ))}
-          </details>
+        {user.roles ? (
+          <button className="underline" onClick={() => access(user)}>
+            {canAssign ? "Manage permissions" : "View permissions"}
+          </button>
         ) : (
           "—"
         )}
@@ -143,6 +153,7 @@ export function Records({ audit }: { audit: boolean }) {
   const [params, setParams] = useSearchParams();
   const { user } = useSession();
   const manage = !audit && user.permissions.includes("users.manage");
+  const [access, setAccess] = useState<Account>();
   const [editor, setEditor] = useState<Account | "new">();
   const [notice, setNotice] = useState("");
   const keys = !audit
@@ -393,7 +404,13 @@ export function Records({ audit }: { audit: boolean }) {
                   />
                 ) : (
                   data.users?.map((u) =>
-                    userRow(u, manage ? setEditor : undefined),
+                    userRow(
+                      u,
+                      setAccess,
+                      user.id !== u.id &&
+                        user.permissions.includes("roles.manage"),
+                      manage ? setEditor : undefined,
+                    ),
                   )
                 )}
               </tbody>
@@ -418,6 +435,17 @@ export function Records({ audit }: { audit: boolean }) {
             </button>
           </footer>
         </>
+      )}
+      {!audit && access && (
+        <AccessDialog
+          account={access}
+          close={(saved) => {
+            setAccess(undefined);
+            if (saved) setNotice("Access updated for " + access.username);
+            for (const key of ["administration", "departments", "orders"])
+              void client.invalidateQueries({ queryKey: [key] });
+          }}
+        />
       )}
       {manage && editor && (
         <UserDialog

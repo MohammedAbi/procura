@@ -5,8 +5,10 @@ import type { Database } from "../../lib/db.js";
 import { requireAccount } from "../../middleware/session.js";
 import { createAccount, updateAccount, saveAccount } from "./service.js";
 
+import { accessRoutes } from "./access.js";
 export function userRoutes(db: Database) {
   const router = Router();
+  router.use(accessRoutes(db));
   const directory = z.strictObject({
     page: z.coerce.number().int().min(1).max(100000).default(1),
     pageSize: z.coerce.number().int().min(1).max(100).default(25),
@@ -36,9 +38,10 @@ export function userRoutes(db: Database) {
           displayName: true,
           departmentId: true,
           active: true,
-          department: { select: { name: true } },
+          department: { select: { name: true, active: true } },
           ...(res.locals.user.permissions.includes("roles.read")
             ? {
+                grants: { select: { permission: { select: { code: true } } } },
                 roles: {
                   select: {
                     role: {
