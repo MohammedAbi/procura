@@ -4,8 +4,8 @@ const topics = [
     "purchase-orders",
     "Purchase Orders",
     [
-      "Choose New Order and select an approved supplier. Supplier Quotation Number identifies their offer. Attach their PDF under Supplier Information.",
-      "Choose the department that will pay, product category and order description. Keep customer names and confidential references out of the description, item text and message. Use Internal Justification for staff notes.",
+      "Choose New Order and select an approved supplier. Expand Supplier quotation number, date and PDF to record an offer. Paste internal LIMS job numbers separated by commas. Use my name fills the supplier-facing contact.",
+      "Choose the department that will pay and a product category. Enter an order description or choose Use lines as order description after adding items. Keep customer names and confidential references out of the description, item text and message. Use Internal Justification for staff notes.",
       "For customer work, tick Recharge to Customer and choose an accepted customer quotation. This internal link fills the customer and reference. Enter supplier costs separately.",
       "Add a line with description, whole quantity, unit, price and VAT. If the Approver dropdown is available, select one person or leave it open to any general approver. Save and Close keeps the draft in My New. Submit for Approval sends it to Pending. Only the selected person can approve a named order. Any general approver except the creator can return it for correction with a reason.",
       "Under Approved, select the PO and preview the PDF. Attach reports or invoices in Supporting Documents. Logistics can choose Create Shipment from the summary. Use Receive Item for a partial delivery or Receive Entire Order when all work is complete.",
@@ -16,7 +16,7 @@ const topics = [
     "quotations",
     "Customer Quotations",
     [
-      "Sales chooses New Quotation, selects a customer and checks the email, validity, language and terms. Enter the customer’s reference and the price you charge. Use whole quantities. Internal comments and internal LIMS numbers stay off the PDF.",
+      "Sales chooses New Quotation, selects a customer and checks the email, validity, language and terms. Enter the customer’s reference and the price you charge. Use whole quantities. Duplicate Last Line repeats a service for editing. Use lines as description fills an empty customer description. Internal comments and internal LIMS numbers stay off the PDF.",
       "Choose Save Draft, Preview PDF and Preview Email. Save Preview and Mark Sent creates a local record. No email leaves Procura.",
       "Select the sent quotation and record acceptance or rejection with the reason. For acceptance, check the date and attach evidence. Use New Revision to change eligible issued offers.",
       "Open the accepted revision for linked purchase orders. Follow an underlined number to see the order if you have access. View History shows changes to this revision.",
@@ -27,8 +27,8 @@ const topics = [
     "Shipments",
     [
       "Logistics chooses New Shipment for samples, customer deliveries or returns. Use the recipient lookup or enter a one-off address. No quotation or PO is required.",
-      "For an approved or received PO, select it and choose Use PO supplier as recipient. Starting from Create Shipment on a PO fills available supplier details automatically. Always check the address.",
-      "Choose a purpose, carrier and service. Enter one row per physical package with whole item count, dimensions in cm and packed weight. Special handling appears on both documents.",
+      "An approved or received PO fills an empty recipient from the supplier. To replace existing details, choose Use PO supplier as recipient. Always check the address.",
+      "Choose a purpose, carrier and service. Enter one row per physical package with whole item count, dimensions in cm and packed weight. Duplicate Last Package keeps measurements and clears the sample ID and reference. Verify the weight. Use packages as contents fills an empty description. Special handling appears on both documents.",
       "Save Draft, then Mark Ready. Check Shipping Label and Packing List before dispatch. Register Shipment records a dispatch you have already made. Enter the tracking number and later Confirm Delivery.",
       "Delivery confirms arrival of the package only. Receive the PO separately when the goods or service arrive. Unlink or cancel an unshipped shipment before cancelling its PO.",
     ],

@@ -2,16 +2,16 @@
 
 ## Internal Procurement, Customer Quotations and Shipment Management
 
-Version: 1.4
+Version: 1.5
 Application type: Fullstack Enterprise Web Application
 Architecture: Modular Monolith
 Development approach: Incremental, feature-based development
 
 ---
 
-## Current implementation through the Phase 13 functional review
+## Current implementation through the Phase 13 registration review
 
-Phase 12.2A–H and the local Phase 13 functional and permissions review are complete.
+Phase 12.2A–H and the local Phase 13 functional, permissions and registration reviews are complete.
 Next is release readiness and deployment review. Keep the application in development
 mode. Do not enable production uploads, external email or deployment as part of QA.
 
@@ -3284,6 +3284,20 @@ The sampled shipment query used the primary index. Recheck plans as data grows.
   Keep accessible status labels on the shared spinner and respect reduced motion.
 - Chromium smoke checks covered linked navigation, cache refresh, keyboard
   entry and Escape, dialog bounds at four desktop sizes, and sign-out.
+
+### Accepted registration improvements
+
+- Keep optional fields expandable and reveal saved values when reopening drafts.
+  Description shortcuts fill blank fields only, using text already visible on the
+  same external document. Keep internal notes and job numbers private.
+- Save pasted PO job numbers directly. Keep the supplier-facing LIMS field
+  separate. Choosing an accepted quotation can fill the customer and reference.
+- Preserve manually chosen quotation expiry dates. Default new offers to 30
+  calendar days from issue. Duplicated lines remain independently editable.
+- Keep standalone customer shipments available. Only prefill an empty recipient
+  when linking a PO. Duplicate packages without sample IDs or package references.
+- The follow-up passed 54 frontend tests, the production frontend build, isolated
+  MySQL integration and Chromium draft and keyboard checks at four desktop sizes.
 
 ### Remaining release checks
 

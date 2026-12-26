@@ -1,3 +1,4 @@
+import { lineSummary } from "../../utils/registration";
 import { Spinner } from "../../components/ui/Spinner";
 import { DecimalInput } from "../../components/ui/DecimalInput";
 import { confirmAction } from "../../components/ui/confirmAction";
@@ -15,9 +16,14 @@ import { useSettings } from "../../app/config/company";
 import { totals, vatOptions } from "./pricing";
 
 export function EditableLines({ readonly }: { readonly: boolean }) {
-  const { control, register, getValues, formState } = useFormContext<Order>();
+  const { control, register, getValues, setValue, formState } =
+    useFormContext<Order>();
   const { fields, append, remove } = useFieldArray({ control, name: "lines" });
   const [lines, currency] = useWatch({ control, name: ["lines", "currency"] });
+  const description = useWatch({ control, name: "description" });
+  const summary = lineSummary(
+    lines.filter((l) => !l.cancelled).map((l) => l.description),
+  );
   const [selected, select] = useState<string[]>([]);
   const vat = useSettings("vat");
   const [discount, showDiscount] = useState(false);
@@ -111,6 +117,17 @@ export function EditableLines({ readonly }: { readonly: boolean }) {
             />{" "}
             Show Discount
           </label>
+        )}
+        {!readonly && (
+          <button
+            type="button"
+            disabled={!!description.trim() || !summary}
+            onClick={() =>
+              setValue("description", summary, { shouldDirty: true })
+            }
+          >
+            Use lines as order description
+          </button>
         )}
         <strong className="ml-auto">
           {sums.grossTotal === null ? "Total excl. VAT" : "Total incl. VAT"}{" "}

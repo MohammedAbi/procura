@@ -1,3 +1,4 @@
+import { lineSummary } from "../../utils/registration";
 import { DecimalInput } from "../../components/ui/DecimalInput";
 import { confirmDiscard } from "../../components/ui/confirmAction";
 import { FieldHint } from "../../components/ui/FieldHint";
@@ -15,13 +16,14 @@ import {
   fromRecord,
   kg,
   recipient,
+  repeatPackage,
+  linkOrder,
   request,
   trackingSites,
   type Lookups,
   type Shipment,
   type Parcel,
   type Draft,
-  type Recipient,
 } from "./model";
 
 export type Editor = { fromOrder?: number; source?: Shipment; copy?: boolean };
@@ -62,6 +64,10 @@ export function ShipmentDialog({
           senderAddress: mainAddress(company),
           departmentId: user.department.id,
         },
+  );
+  const contents = lineSummary(
+    data.packages.map((p) => p.description),
+    500,
   );
   const [dirty, mark] = useState(false);
   const form = useRef<HTMLFormElement>(null);
@@ -118,27 +124,6 @@ export function ShipmentDialog({
       </label>
     );
   }
-  function lookup(records: Recipient[], label: string) {
-    return (
-      <label>
-        {label}
-        <select
-          value=""
-          onChange={(e) => {
-            const match = records.find((r) => r.id === Number(e.target.value));
-            if (match) update(recipient(match));
-          }}
-        >
-          <option value="">Select to fill recipient</option>
-          {records.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.name}
-            </option>
-          ))}
-        </select>
-      </label>
-    );
-  }
   function row(i: number, patch: Partial<Parcel>) {
     update({
       packages: data.packages.map((p, j) => (i === j ? { ...p, ...patch } : p)),
@@ -148,6 +133,12 @@ export function ShipmentDialog({
     (s) =>
       s.id === options.orders.find((o) => o.id === data.orderId)?.supplierId,
   );
+  const supplierRecipient = supplier && recipient(supplier);
+  const recipientChanged =
+    supplierRecipient &&
+    (Object.keys(supplierRecipient) as (keyof typeof supplierRecipient)[]).some(
+      (key) => data[key] !== supplierRecipient[key],
+    );
   return (
     <dialog
       ref={openDialog}
@@ -207,14 +198,20 @@ export function ShipmentDialog({
                   </p>
                 )}
                 <div className="grid items-start sm:grid-cols-2 gap-2">
-                  <div className="sm:col-span-2">
+                  <div className="min-w-0">
                     <label>
                       Purchase Order (optional)
                       <select
                         name="orderId"
                         value={data.orderId ?? ""}
                         onChange={(e) =>
-                          update({ orderId: Number(e.target.value) || null })
+                          update(
+                            linkOrder(
+                              data,
+                              Number(e.target.value) || null,
+                              options,
+                            ),
+                          )
                         }
                       >
                         <option value="">No purchase order</option>
@@ -238,11 +235,11 @@ export function ShipmentDialog({
                           )}
                       </select>
                     </label>
-                    {supplier && !locked && (
+                    {supplierRecipient && recipientChanged && !locked && (
                       <button
                         type="button"
                         className="mt-2"
-                        onClick={() => update(recipient(supplier))}
+                        onClick={() => update(supplierRecipient)}
                       >
                         Use PO supplier as recipient
                       </button>
@@ -250,14 +247,43 @@ export function ShipmentDialog({
                   </div>
                   {!locked && (
                     <>
-                      {lookup(options.customers, "Customer lookup")}
-                      {lookup(
-                        options.suppliers,
-                        "Supplier / laboratory lookup",
-                      )}
+                      <label>
+                        Recipient lookup
+                        <select
+                          value=""
+                          onChange={(e) => {
+                            const [group, id] = e.target.value.split(":");
+                            const records =
+                              group === "customer"
+                                ? options.customers
+                                : options.suppliers;
+                            const found = records.find(
+                              (r) => r.id === Number(id),
+                            );
+                            if (found) update(recipient(found));
+                          }}
+                        >
+                          <option value="">Customer or supplier</option>
+                          <optgroup label="Customers">
+                            {options.customers.map((r) => (
+                              <option key={r.id} value={"customer:" + r.id}>
+                                {r.name}
+                              </option>
+                            ))}
+                          </optgroup>
+                          <optgroup label="Suppliers and laboratories">
+                            {options.suppliers.map((r) => (
+                              <option key={r.id} value={"supplier:" + r.id}>
+                                {r.name}
+                              </option>
+                            ))}
+                          </optgroup>
+                        </select>
+                      </label>
                       <p className="sm:col-span-2 text-support">
-                        Choose a recipient above or enter a one-off address
-                        below. Check details before dispatch.
+                        {supplier && data.company !== supplier.name
+                          ? "Recipient differs from the PO supplier. Check the delivery address."
+                          : "Select a saved recipient or enter a one-off address below."}
                       </p>
                     </>
                   )}
@@ -328,18 +354,6 @@ export function ShipmentDialog({
                       </select>
                     </label>
                     {field("senderAddress", "Return Address", 600)}
-                    {field("cost", "Shipping Cost (internal)", 16)}
-                    <label>
-                      Currency
-                      <select
-                        value={data.currency}
-                        onChange={(e) => update({ currency: e.target.value })}
-                      >
-                        {Object.keys(currencies).map((c) => (
-                          <option key={c}>{c}</option>
-                        ))}
-                      </select>
-                    </label>
                   </div>
                   <div className="grid min-w-0 content-start gap-2">
                     {field("carrier", "Carrier", 100)}
@@ -349,29 +363,27 @@ export function ShipmentDialog({
                       ))}
                     </datalist>
                     {field("method", "Shipping Method", 100)}
-                    {field("tracking", "Tracking Number", 150)}
-                    {field("shippingDate", "Shipping Date", 10, "date")}
                     {field("expected", "Expected Delivery", 10, "date")}
+                    <details
+                      open={
+                        !!(!copy && (source?.tracking || source?.shippingDate))
+                      }
+                    >
+                      <summary className="cursor-pointer">
+                        Tracking number and shipping date
+                      </summary>
+                      <div className="grid gap-2 mt-2">
+                        {field("tracking", "Tracking Number", 150)}
+                        {field("shippingDate", "Shipping Date", 10, "date")}
+                      </div>
+                    </details>
+                    <p className="text-support text-secondary">
+                      You can enter tracking and the shipping date at dispatch.
+                    </p>
                   </div>
                 </div>
               </section>
             </div>
-            <section className="border border-line p-3">
-              <h2>Internal Information</h2>
-              <div className="grid items-start sm:grid-cols-2 gap-2">
-                {field("lims", "LIMS Job Numbers (optional)", 300)}
-                <label>
-                  Internal Comments
-                  <textarea
-                    rows={2}
-                    maxLength={4000}
-                    name="comments"
-                    value={data.comments}
-                    onChange={(e) => update({ comments: e.target.value })}
-                  />
-                </label>
-              </div>
-            </section>
             <div className="grid items-start sm:grid-cols-2 gap-2">
               {field("description", "Contents (packing list)", 500)}
               {field(
@@ -392,13 +404,43 @@ export function ShipmentDialog({
                 <Plus size={15} />
                 Add Package
               </button>
+              {!locked && (
+                <>
+                  <button
+                    type="button"
+                    disabled={
+                      !data.packages.length || data.packages.length >= 50
+                    }
+                    onClick={() =>
+                      update({
+                        packages: [
+                          ...data.packages,
+                          repeatPackage(
+                            data.packages[data.packages.length - 1]!,
+                          ),
+                        ],
+                      })
+                    }
+                  >
+                    Duplicate Last Package
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!!data.description.trim() || !contents}
+                    onClick={() => update({ description: contents })}
+                  >
+                    Use packages as contents
+                  </button>
+                </>
+              )}
               <strong className="ml-auto">
                 Total weight · {kg(data.packages)}
               </strong>
             </div>
             <p className="text-support">
               One row per package. Enter the item quantity and packed weight.
-              All package fields appear on the packing list.
+              All package fields appear on the packing list. Verify each weight.
+              Duplicates start with blank IDs and references.
             </p>
             <div className="overflow-auto">
               <table className="w-full">
@@ -512,6 +554,43 @@ export function ShipmentDialog({
                 </tbody>
               </table>
             </div>
+            <details
+              className="border border-line p-2"
+              open={
+                !!(!copy && (source?.cost || source?.comments || source?.lims))
+              }
+            >
+              <summary className="cursor-pointer font-medium">
+                Internal shipping cost, LIMS job numbers and comments
+              </summary>
+              <div className="grid items-start sm:grid-cols-2 gap-2">
+                {field("cost", "Shipping Cost (internal)", 16)}
+                <label>
+                  Currency
+                  <select
+                    value={data.currency}
+                    onChange={(e) => update({ currency: e.target.value })}
+                  >
+                    {Object.keys(currencies).map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className="grid items-start sm:grid-cols-2 gap-2">
+                {field("lims", "LIMS Job Numbers (optional)", 300)}
+                <label>
+                  Internal Comments
+                  <textarea
+                    rows={2}
+                    maxLength={4000}
+                    name="comments"
+                    value={data.comments}
+                    onChange={(e) => update({ comments: e.target.value })}
+                  />
+                </label>
+              </div>
+            </details>
           </fieldset>
         </div>
         <footer className="bar justify-end">

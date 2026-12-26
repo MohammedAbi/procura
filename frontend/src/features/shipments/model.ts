@@ -107,6 +107,21 @@ export function recipient(r: Recipient) {
     email: c?.email || r.email,
   };
 }
+export function linkOrder(
+  data: Draft,
+  orderId: number | null,
+  options: Lookups,
+): Partial<Draft> {
+  const order = options.orders.find((o) => o.id === orderId);
+  const supplier = options.suppliers.find((s) => s.id === order?.supplierId);
+  const empty = (
+    Object.keys(contactFields) as (keyof typeof contactFields)[]
+  ).every((key) => !data[key].trim());
+  return { orderId, ...(supplier && empty ? recipient(supplier) : {}) };
+}
+export function repeatPackage(parcel: Parcel): Parcel {
+  return { ...parcel, sampleId: "", reference: "" };
+}
 export function fromRecord(s: Shipment, copy: boolean): Draft {
   const fields = blank();
   for (const key of Object.keys(fields) as (keyof Draft)[])
@@ -121,11 +136,7 @@ export function fromRecord(s: Shipment, copy: boolean): Draft {
     expected: "",
     cost: "",
     comments: "",
-    packages: fields.packages.map((p) => ({
-      ...p,
-      sampleId: "",
-      reference: "",
-    })),
+    packages: fields.packages.map(repeatPackage),
   };
 }
 export function kg(items: Parcel[]) {

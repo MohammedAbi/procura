@@ -18,7 +18,6 @@ import { currencies } from "../registers/exchangeRates";
 import type { Order } from "./orders";
 
 const flags = {
-  rechargeable: "Recharge to Customer",
   beforeApproval: "Already Ordered",
   recurring: "Recurring Order",
 
@@ -26,55 +25,6 @@ const flags = {
   direct: "Direct Print",
 } as const;
 
-function Jobs() {
-  const { setValue, control } = useFormContext<Order>();
-  const jobs = useWatch({ control, name: "job" }).split(", ").filter(Boolean);
-  const [input, set] = useState("");
-  function add() {
-    if (input.trim()) {
-      setValue("job", [...new Set([...jobs, input.trim()])].join(", "), {
-        shouldDirty: true,
-      });
-      set("");
-    }
-  }
-  return (
-    <div className="wide">
-      <label htmlFor="job-entry">Internal LIMS Job Numbers</label>
-      <div className="flex flex-wrap gap-1">
-        {jobs.map((j) => (
-          <button
-            key={j}
-            type="button"
-            aria-label={"Remove " + j}
-            onClick={() =>
-              setValue("job", jobs.filter((v) => v !== j).join(", "), {
-                shouldDirty: true,
-              })
-            }
-          >
-            {j} ×
-          </button>
-        ))}
-        <input
-          id="job-entry"
-          className="flex-1"
-          value={input}
-          onChange={(e) => set(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              add();
-            }
-          }}
-        />
-        <button type="button" onClick={add}>
-          Add Job
-        </button>
-      </div>
-    </div>
-  );
-}
 export function OrderInformation({
   options,
   children,
@@ -95,6 +45,18 @@ export function OrderInformation({
   const { user } = useSession();
   const manage = user.permissions.includes("suppliers.manage");
   const { register, setValue, getValues, control } = useFormContext<Order>();
+  const [showOffer] = useState(() =>
+    Boolean(
+      hasQuoteFiles ||
+      getValues("quotationReference") ||
+      getValues("quotationDate"),
+    ),
+  );
+  const [showExtra] = useState(() =>
+    getValues(["beforeApproval", "recurring", "investment", "direct"]).some(
+      Boolean,
+    ),
+  );
   const chosen = useWatch({ control, name: "requestedApproverId" });
   const available = options.approvers.filter(
     (a) => a.username !== getValues("creator"),
@@ -116,6 +78,7 @@ export function OrderInformation({
     (q) => !customerId || q.customerId === customerId,
   );
   const english = useWatch({ control, name: "english" });
+  const ourReference = useWatch({ control, name: "ourReference" });
   const category = useWatch({ control, name: "category" });
   const department = useWatch({ control, name: "department" });
   const centre = useWatch({ control, name: "centre" });
@@ -225,7 +188,7 @@ export function OrderInformation({
           )}
           <div className="fields">
             <div className="wide">
-              <label htmlFor="company">Company</label>
+              <label htmlFor="company">Company (required for approval)</label>
               <div className="flex flex-wrap gap-1">
                 <input
                   className="flex-[1_1_8rem]"
@@ -309,7 +272,6 @@ export function OrderInformation({
               )}
             </div>
             <div className="grid min-w-0 content-start gap-2">
-              {field("supplierRef", "Supplier Reference")}
               <label>
                 Supplier Contact Person
                 <input
@@ -336,18 +298,7 @@ export function OrderInformation({
                 </datalist>
               </label>
               {field("email", "Email", "email")}
-              <label>
-                Supplier Quotation Number
-                <input
-                  maxLength={150}
-                  aria-describedby="po-hint-quotationReference"
-                  {...register("quotationReference")}
-                />
-                <FieldHint id="po-hint-quotationReference">
-                  Copy the number from the supplier’s offer.
-                </FieldHint>
-              </label>
-              {field("quotationDate", "Supplier Quotation Date", "date")}
+              {field("supplierRef", "Supplier Reference")}
             </div>
             <div className="grid min-w-0 content-start gap-2">
               <label>
@@ -384,10 +335,29 @@ export function OrderInformation({
               </label>
             </div>
           </div>
-          <p className="text-support">
-            The quote number and date appear on the supplier PDF.
-          </p>
-          {children}
+          <details open={showOffer} className="mt-2">
+            <summary>
+              Supplier quotation number, date and PDF (optional)
+            </summary>
+            <div className="fields mt-2">
+              <label>
+                Supplier Quotation Number
+                <input
+                  maxLength={150}
+                  aria-describedby="po-hint-quotationReference"
+                  {...register("quotationReference")}
+                />
+                <FieldHint id="po-hint-quotationReference">
+                  Copy the number from the supplier’s offer.
+                </FieldHint>
+              </label>
+              {field("quotationDate", "Supplier Quotation Date", "date")}
+            </div>
+            <p className="text-support">
+              The number and date appear on the supplier PDF.
+            </p>
+            {children}
+          </details>
         </fieldset>
         <fieldset>
           <legend>Internal Information</legend>
@@ -452,7 +422,7 @@ export function OrderInformation({
             </div>
             <div className="grid min-w-0 content-start gap-2">
               <label>
-                Product Category
+                Product Category (required for approval)
                 <select {...register("category")}>
                   <option value="">Select category</option>
                   {[...new Set([...categories, category])]
@@ -465,19 +435,17 @@ export function OrderInformation({
               {field("requested", "Requested By")}
               {!recharge && field("project", "Project Number")}
             </div>
-            <Jobs />
-
             <label className="wide">
-              Order Description (required for approval, visible to supplier)
+              Internal LIMS Job Numbers
               <textarea
-                rows={2}
-                maxLength={4000}
-                aria-describedby="po-hint-description"
-                {...register("description")}
+                rows={1}
+                id="job-entry"
+                aria-describedby="po-jobs-help"
+                placeholder="2026-07956, 2026-07957"
+                {...register("job")}
               />
-              <FieldHint id="po-hint-description">
-                Describe what you need. Leave confidential customer names out of
-                this field and the order lines.
+              <FieldHint id="po-jobs-help">
+                Separate numbers with commas or new lines. Internal only.
               </FieldHint>
             </label>
           </div>
@@ -494,18 +462,35 @@ export function OrderInformation({
                   setValue("english", lang === "en", { shouldDirty: true })
                 }
               />
-              <label>
-                Our Contact Person
-                <input
-                  maxLength={150}
-                  placeholder="Contact name"
-                  aria-describedby="po-hint-ourReference"
-                  {...register("ourReference")}
-                />
+              <div>
+                <label htmlFor="our-contact">Our Contact Person</label>
+                <div className="flex gap-1">
+                  <input
+                    id="our-contact"
+                    maxLength={150}
+                    placeholder="Contact name"
+                    aria-describedby="po-hint-ourReference"
+                    {...register("ourReference")}
+                  />
+                  {getValues("status") === "DRAFT" && (
+                    <button
+                      type="button"
+                      disabled={!!ourReference}
+                      className="shrink-0 whitespace-nowrap"
+                      onClick={() =>
+                        setValue("ourReference", user.displayName, {
+                          shouldDirty: true,
+                        })
+                      }
+                    >
+                      Use my name
+                    </button>
+                  )}
+                </div>
                 <FieldHint id="po-hint-ourReference">
                   Who should the supplier contact here?
                 </FieldHint>
-              </label>
+              </div>
             </div>
             <label>
               Supplier-visible LIMS Number (optional)
@@ -522,11 +507,24 @@ export function OrderInformation({
           </div>
         </fieldset>
         <fieldset>
-          <legend>Message to Supplier (External)</legend>
+          <legend>Order Description and Message (visible to supplier)</legend>
+          <label>
+            Order Description (required for approval, visible to supplier)
+            <textarea
+              rows={2}
+              maxLength={4000}
+              aria-describedby="po-hint-description"
+              {...register("description")}
+            />
+            <FieldHint id="po-hint-description">
+              Describe what you need. Leave confidential customer names out of
+              this field and the order lines.
+            </FieldHint>
+          </label>
           <label>
             Visible to the supplier
             <textarea
-              rows={4}
+              rows={2}
               maxLength={4000}
               {...register("message", {
                 onChange: () => setMessageError(false),
@@ -565,7 +563,7 @@ export function OrderInformation({
             <label>
               Internal use only{before ? " (required)" : ""}
               <textarea
-                rows={8}
+                rows={4}
                 required={before}
                 aria-describedby="po-hint-justification"
                 {...register("justification")}
@@ -578,15 +576,24 @@ export function OrderInformation({
           </fieldset>
           <fieldset>
             <legend>Control Flags</legend>
-            {Object.entries(flags).map(([key, label]) => (
-              <label className="flag" key={key}>
-                <input
-                  type="checkbox"
-                  {...register(key as keyof typeof flags)}
-                />
-                {label}
-              </label>
-            ))}
+            <label className="flag">
+              <input type="checkbox" {...register("rechargeable")} />
+              Recharge to Customer
+            </label>
+            <details open={showExtra}>
+              <summary>
+                Already ordered, recurring, investment and print
+              </summary>
+              {Object.entries(flags).map(([key, label]) => (
+                <label className="flag" key={key}>
+                  <input
+                    type="checkbox"
+                    {...register(key as keyof typeof flags)}
+                  />
+                  {label}
+                </label>
+              ))}
+            </details>
           </fieldset>
         </div>
         {recharge && (
@@ -597,46 +604,6 @@ export function OrderInformation({
               and reference.
             </p>
             <div className="fields">
-              <label className="wide">
-                Customer (required for approval)
-                <select
-                  value={customerId ?? ""}
-                  onChange={(e) => {
-                    const selected = options.customers.find(
-                      (c) => c.id === Number(e.target.value),
-                    );
-                    setValue("customerQuotation", null);
-                    setValue("customerQuotationId", null, {
-                      shouldDirty: true,
-                    });
-                    setValue("customerReference", "", {
-                      shouldDirty: true,
-                    });
-                    setValue("customerId", selected?.id ?? null, {
-                      shouldDirty: true,
-                    });
-                    setValue("customer", selected?.name ?? "", {
-                      shouldDirty: true,
-                    });
-                  }}
-                >
-                  <option value="">
-                    {!customerId && customer
-                      ? customer + " (saved name)"
-                      : "Select customer"}
-                  </option>
-                  {customerId &&
-                    !options.customers.some((c) => c.id === customerId) && (
-                      <option value={customerId}>{customer} (inactive)</option>
-                    )}
-                  {options.customers.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.number} ·{" "}
-                      {c.id === customerId && customer ? customer : c.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
               <label className="wide">
                 Accepted Customer Quotation (internal, optional)
                 <select
@@ -705,6 +672,46 @@ export function OrderInformation({
                         options.customers.find((c) => c.id === q.customerId)
                           ?.name
                       }
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="wide">
+                Customer (required for approval)
+                <select
+                  value={customerId ?? ""}
+                  onChange={(e) => {
+                    const selected = options.customers.find(
+                      (c) => c.id === Number(e.target.value),
+                    );
+                    setValue("customerQuotation", null);
+                    setValue("customerQuotationId", null, {
+                      shouldDirty: true,
+                    });
+                    setValue("customerReference", "", {
+                      shouldDirty: true,
+                    });
+                    setValue("customerId", selected?.id ?? null, {
+                      shouldDirty: true,
+                    });
+                    setValue("customer", selected?.name ?? "", {
+                      shouldDirty: true,
+                    });
+                  }}
+                >
+                  <option value="">
+                    {!customerId && customer
+                      ? customer + " (saved name)"
+                      : "Select customer"}
+                  </option>
+                  {customerId &&
+                    !options.customers.some((c) => c.id === customerId) && (
+                      <option value={customerId}>{customer} (inactive)</option>
+                    )}
+                  {options.customers.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.number} ·{" "}
+                      {c.id === customerId && customer ? customer : c.name}
                     </option>
                   ))}
                 </select>

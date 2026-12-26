@@ -94,14 +94,18 @@ export type Quote = Draft & {
     };
   }[];
 };
+export function defaultExpiry(issued: string) {
+  const end = new Date(issued);
+  if (!Number.isFinite(end.getTime())) return "";
+  end.setUTCDate(end.getUTCDate() + 30);
+  return end.toISOString().slice(0, 10);
+}
 export function initial(
   today: string,
   departmentId: number,
   source?: Quote,
   copy = false,
 ): Draft {
-  const end = new Date(today);
-  end.setUTCDate(end.getUTCDate() + 30);
   const defaults: Draft = {
     customerId: 0,
     departmentId,
@@ -117,7 +121,7 @@ export function initial(
     description: "",
     comments: "",
     issued: today,
-    validUntil: end.toISOString().slice(0, 10),
+    validUntil: defaultExpiry(today),
     lines: [blank()],
   };
   if (!source) return defaults;

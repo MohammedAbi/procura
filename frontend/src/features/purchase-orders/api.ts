@@ -1,3 +1,4 @@
+import { jobNumbers } from "../../utils/registration";
 import { encodePdf } from "../../utils/encodePdf";
 import type { SupplierOption } from "../registers/suppliers";
 import Decimal from "decimal.js";
@@ -335,6 +336,11 @@ export async function save(
     car,
     direct,
   } = o;
+  const jobs = jobNumbers(o.job);
+  if (jobs.length > 100 || jobs.some((job) => job.length > 80))
+    throw new Error(
+      "Enter up to 100 internal LIMS job numbers, each up to 80 characters.",
+    );
   const body = {
     uploads: await Promise.all((o.pendingFiles ?? []).map(encodePdf)),
     removeFiles: o.removedFiles ?? [],
@@ -354,7 +360,7 @@ export async function save(
     category: o.category,
     delivery: o.delivery || null,
     currency: o.currency,
-    jobs: o.job.split(", ").filter(Boolean),
+    jobs,
     details: {
       ourReference: o.ourReference,
       supplierLimsNumber: o.supplierLimsNumber,

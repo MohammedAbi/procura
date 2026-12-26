@@ -1,3 +1,4 @@
+import { lineSummary } from "../../utils/registration";
 import { Spinner } from "../../components/ui/Spinner";
 import { Link } from "react-router";
 import { DecimalInput } from "../../components/ui/DecimalInput";
@@ -19,6 +20,7 @@ import {
   blank,
   columns,
   initial,
+  defaultExpiry,
   money,
   request,
   type Choices,
@@ -123,6 +125,10 @@ export function QuotationDialog({
   const edit = copy ? undefined : source;
   const locked = !!edit && (!edit.current || edit.status !== "DRAFT");
   const jobsOnly = !!edit?.current && edit.status === "ACCEPTED";
+  const customExpiry = useRef(!!edit);
+  const summary = lineSummary(
+    data.lines.map((l) => l.description.trim() || l.analysis),
+  );
   const customer = choices.customers.find((c) => c.id === data.customerId);
   const save = useMutation({
     mutationFn: () =>
@@ -190,7 +196,13 @@ export function QuotationDialog({
           required={type === "date"}
           maxLength={max}
           value={data[key]}
-          onChange={(e) => update({ [key]: e.target.value })}
+          onChange={(e) => {
+            const value = e.target.value;
+            if (key === "validUntil") customExpiry.current = true;
+            if (key === "issued" && !customExpiry.current && value)
+              update({ issued: value, validUntil: defaultExpiry(value) });
+            else update({ [key]: value });
+          }}
         />
         {hint && hintId && <FieldHint id={hintId}>{hint}</FieldHint>}
       </label>
@@ -368,24 +380,20 @@ export function QuotationDialog({
                 </label>
               </div>
             </div>
-            <div className="grid items-start sm:grid-cols-2 gap-3">
-              {(["description", "comments"] as const).map((k) => (
-                <label key={k}>
-                  {k === "description"
-                    ? "Description (visible to customer)"
-                    : "Internal Comments (staff only)"}
-                  <textarea
-                    aria-describedby={"qt-hint-" + k}
-                    name={k}
-                    rows={3}
-                    maxLength={4000}
-                    value={data[k]}
-                    onChange={(e) => update({ [k]: e.target.value })}
-                  />
-                  <FieldHint id={"qt-hint-" + k}>{hints[k]!}</FieldHint>
-                </label>
-              ))}
-            </div>
+            <label>
+              Description (visible to customer, required to send)
+              <textarea
+                aria-describedby="qt-hint-description"
+                name="description"
+                rows={2}
+                maxLength={4000}
+                value={data.description}
+                onChange={(e) => update({ description: e.target.value })}
+              />
+              <FieldHint id="qt-hint-description">
+                {hints.description!}
+              </FieldHint>
+            </label>
             <div className="bar">
               <strong>Quotation Lines</strong>
               {!locked && (
@@ -397,6 +405,31 @@ export function QuotationDialog({
                   <Plus size={15} />
                   Add Line
                 </button>
+              )}
+              {!locked && (
+                <>
+                  <button
+                    type="button"
+                    disabled={!data.lines.length || data.lines.length >= 100}
+                    onClick={() =>
+                      update({
+                        lines: [
+                          ...data.lines,
+                          { ...data.lines[data.lines.length - 1]! },
+                        ],
+                      })
+                    }
+                  >
+                    Duplicate Last Line
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!!data.description.trim() || !summary}
+                    onClick={() => update({ description: summary })}
+                  >
+                    Use lines as description
+                  </button>
+                </>
               )}
               <strong className="ml-auto">
                 Total excl. VAT ·{" "}
@@ -487,22 +520,47 @@ export function QuotationDialog({
           </fieldset>
           {edit && <QuotationRecords quote={edit} />}
           {edit?.status === "ACCEPTED" && <LinkedOrders id={edit.id} />}
-          <label className="mt-3">
-            LIMS Job Numbers (internal, optional)
-            <input
-              name="limsJobs"
-              aria-describedby="job-help"
-              maxLength={8200}
-              disabled={(locked && !jobsOnly) || save.isPending}
-              value={data.limsJobs}
-              onChange={(e) => update({ limsJobs: e.target.value })}
-              placeholder="2026-07956, 2026-07957"
-            />
-            <span id="job-help" className="text-support text-secondary">
-              Separate job numbers with commas. They stay off the customer PDF
-              and email.
-            </span>
-          </label>
+          <details
+            className="mt-3"
+            open={
+              jobsOnly || !!(!copy && (source?.comments || source?.limsJobs))
+            }
+          >
+            <summary className="cursor-pointer font-medium">
+              Internal comments and LIMS job numbers
+            </summary>
+            <div className="mt-2 grid sm:grid-cols-2 gap-3">
+              <label>
+                Internal Comments (staff only)
+                <textarea
+                  aria-describedby="qt-hint-comments"
+                  name="comments"
+                  rows={2}
+                  maxLength={4000}
+                  value={data.comments}
+                  disabled={locked || save.isPending}
+                  onChange={(e) => update({ comments: e.target.value })}
+                />
+                <FieldHint id="qt-hint-comments">{hints.comments!}</FieldHint>
+              </label>
+              <label>
+                LIMS Job Numbers (internal, optional)
+                <input
+                  name="limsJobs"
+                  aria-describedby="job-help"
+                  maxLength={8200}
+                  disabled={(locked && !jobsOnly) || save.isPending}
+                  value={data.limsJobs}
+                  onChange={(e) => update({ limsJobs: e.target.value })}
+                  placeholder="2026-07956, 2026-07957"
+                />
+                <span id="job-help" className="text-support text-secondary">
+                  Separate job numbers with commas. They stay off the customer
+                  PDF and email.
+                </span>
+              </label>
+            </div>
+          </details>
         </div>
         <footer className="bar justify-end">
           {save.error && <span role="alert">{save.error.message}</span>}

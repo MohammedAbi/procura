@@ -4,9 +4,25 @@ Procura is an internal application for laboratory and technical service teams to
 
 ## Project status
 
-The Phase 13 functional and permissions review is complete locally. Release readiness and deployment review are next. This is a development build. Email stays local and production PDF uploads remain disabled pending malware scanning.
+The Phase 13 functional and permissions review and the everyday registration improvements are complete locally. Release readiness and deployment review are next. This is a development build. Email stays local and production PDF uploads remain disabled pending malware scanning.
 
 For a new installation, follow [Backend installation](#backend-installation) and [Frontend installation](#frontend-installation). See [AGENTS.md](AGENTS.md) for the current scope and [OpenAPI](docs/openapi.yaml) for the API contract.
+
+### Everyday registration
+
+Start with the recipient and the work or goods. The description shortcuts fill empty fields once. Review the result after changing any lines. They only use text already intended for that document.
+
+| Task | Shortcut |
+| --- | --- |
+| Quote similar analyses | Enter one line, choose **Duplicate Last Line**, then adjust the method and price. **Use lines as description** uses the description or analysis from each line. On new quotations the expiry follows the issue date by 30 days until you edit it. |
+| Register a purchase | Paste internal LIMS numbers separated by commas or new lines. Saving captures them directly. **Use my name** enters your name as the person the supplier should contact. **Use lines as order description** copies visible line descriptions. |
+| Recharge a customer | Tick **Recharge to Customer** and select the accepted quotation first. Check the automatically filled customer and reference. Expand **Supplier quotation number, date and PDF** separately for the supplier’s offer. |
+| Send samples | Use **Recipient lookup** for a customer or supplier. A PO is optional and fills only an empty recipient. **Duplicate Last Package** keeps measurements and quantity. Check the packed weight and enter new IDs and references. **Use packages as contents** copies distinct descriptions. |
+| Record dispatch | Leave tracking and shipping date until **Register Shipment** if you do not have them yet. Expand the internal section for shipping cost, job numbers or staff notes. |
+
+When you reopen a draft, sections containing saved supplier offers, internal notes or tracking details open automatically. Check the visible description and any copied prices or weights before submitting.
+
+The registration update passed 54 frontend unit tests and the isolated MySQL integration suite. Chromium checks covered saving and reopening drafts, keyboard access and layouts from 1366×768 to 2560×1440.
 
 ### Local workflow checks
 
