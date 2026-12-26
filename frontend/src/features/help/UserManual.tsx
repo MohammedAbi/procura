@@ -37,6 +37,8 @@ const topics = [
     "administration",
     "Administration",
     [
+      "In Users & Permissions, search by username, name or department. Administrators can choose New User to create an Employee account. Select an active department and enter the same password twice (at least 16 characters).",
+      "Click a username to change the name, department or status. A department or status change signs the user out. Deactivation keeps their records. Resolve any blocking approvals first. Another administrator must change your own status or department.",
       "Under Departments, open PO Approvers to review coverage. With company-wide approval, the three configured reviewers cover every department. In department mode, choose a primary approver, an alternate and optionally a temporary delegate with an inclusive end date. Active assignments replace the normal department list.",
       "If submission is blocked, check for an active approver other than the requester. Check supplier approval and the current month’s exchange rate under Financial Settings.",
       "In Audit Log, search by PO, QT or SH number, or combine filters. Dates use Oslo time. User department refers to the actor’s current department.",

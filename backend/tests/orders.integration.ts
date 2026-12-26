@@ -1423,8 +1423,21 @@ export async function checkLinkedWorkflows(
     { ...assignment, version: 1, active: false },
     422,
   );
+  await admin.send(policyPath, {
+    ...assignment,
+    version: 1,
+    primaryId: other.user.id,
+    delegateId: null,
+    until: null,
+  });
+  await admin.send(
+    "/api/v1/users/" + other.user.id,
+    await deactivation(db, other.user.id),
+    409,
+  );
+  await admin.send(policyPath, { ...assignment, version: 2 });
   await other.send(queuePath + "/approve", { version: 2 });
-  await admin.send(policyPath, { ...assignment, version: 1, active: false });
+  await admin.send(policyPath, { ...assignment, version: 3, active: false });
   await other.agent.get(queuePath).expect(404);
   const supplierDoc = await db.$transaction((tx) =>
     externalOrder(tx, manager.user, queued.id, 3),
@@ -1577,6 +1590,13 @@ export async function checkLinkedWorkflows(
     await c.send("/api/v1/auth/logout", {}, 204);
 }
 
+async function deactivation(db: Database, id: number) {
+  const profile = await db.user.findUniqueOrThrow({
+    where: { id },
+    select: { displayName: true, departmentId: true, version: true },
+  });
+  return { ...profile, active: false };
+}
 export async function checkGeneralApprovals(
   app: Express,
   db: Database,
@@ -1616,6 +1636,12 @@ export async function checkGeneralApprovals(
   );
   const path = base + "/" + assigned.id;
   await owner.send(path + "/submit", { version: 1 });
+  const admin = await client("DEMO10");
+  await admin.send(
+    "/api/v1/users/" + second.user.id,
+    await deactivation(db, second.user.id),
+    409,
+  );
   const pending = await first.agent
     .get(base)
     .query({ status: "PENDING_APPROVAL", orderNumber: assigned.orderNumber })
@@ -1706,7 +1732,7 @@ export async function checkGeneralApprovals(
   await first.send(base + "/" + own.id + "/approve", { version: 2 }, 403);
   await owner.send(base + "/" + own.id + "/approve", { version: 2 }, 403);
   await second.send(base + "/" + own.id + "/approve", { version: 2 });
-  for (const c of [owner, first, second])
+  for (const c of [owner, first, second, admin])
     await c.send("/api/v1/auth/logout", {}, 204);
   console.log(
     "Named and open company-wide PO approvals, returns and self-approval prevention passed.",

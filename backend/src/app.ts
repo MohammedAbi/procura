@@ -1,3 +1,4 @@
+import { userRoutes } from "./modules/users/routes.js";
 import type { Prisma } from "./generated/prisma/client.js";
 import { shipmentRoutes } from "./modules/shipments/routes.js";
 import { settingsRoutes } from "./modules/settings/routes.js";
@@ -127,42 +128,7 @@ export function createApp(config: Config, db: Database) {
     page: z.coerce.number().int().min(1).max(100000).default(1),
     pageSize: z.coerce.number().int().min(1).max(100).default(25),
   });
-  api.get("/users", requireAccount(db, "users.read"), async (req, res) => {
-    const { page, pageSize } = pagination.parse(req.query);
-    const [total, data] = await db.$transaction([
-      db.user.count(),
-      db.user.findMany({
-        select: {
-          id: true,
-          username: true,
-          displayName: true,
-          departmentId: true,
-          active: true,
-          department: { select: { name: true } },
-          ...(res.locals.user.permissions.includes("roles.read")
-            ? {
-                roles: {
-                  select: {
-                    role: {
-                      select: {
-                        name: true,
-                        permissions: {
-                          select: { permission: { select: { code: true } } },
-                        },
-                      },
-                    },
-                  },
-                },
-              }
-            : {}),
-        },
-        orderBy: { username: "asc" },
-        take: pageSize,
-        skip: (page - 1) * pageSize,
-      }),
-    ]);
-    res.json({ data, meta: { page, pageSize, total } });
-  });
+  api.use("/users", userRoutes(db));
   const auditQuery = pagination.extend({
     direction: z.enum(["asc", "desc"]).default("desc"),
     document: z
@@ -266,6 +232,9 @@ export function createApp(config: Config, db: Database) {
             : null);
         return {
           ...e,
+          ...(e.action.startsWith("USER_") && typeof d?.username === "string"
+            ? { account: d.username }
+            : {}),
           number,
           revision:
             typeof d?.revision === "number" && number?.startsWith("QT")

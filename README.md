@@ -205,7 +205,18 @@ The order’s Document Language field selects English or Norwegian Bokmål. The 
 
 ## Administration and navigation
 
-Use Administration in the header to access company information, departments, suppliers, financial settings and documents. Company details and supplier message templates display the same configuration used on Home and in purchase orders. Users and Permissions requires users.read and shows role assignments and permissions with roles.read. Audit Log requires audit.read and shows a chronological summary of events, newest first. Both views are read-only.
+Use Administration in the header to access company information, departments, suppliers, financial settings and documents. Company details and supplier message templates display the same configuration used on Home and in purchase orders. Users and Permissions requires users.read and shows role assignments and permissions with roles.read. Audit Log requires audit.read and shows a chronological summary of events, newest first. Audit entries are read-only.
+
+### User management (Phase 14.1)
+
+Run `npm run migrate` and `npm run generate` in `backend` before starting an existing installation. The migration grants `users.manage` to the Administrator role. Existing accounts and passwords are preserved.
+
+1. Open **Administration → Users & Permissions**. Search by username, display name or department and filter by status.
+2. Choose **New User**. Enter a unique username, display name, active department and matching password of at least 16 characters. Click **Create User**. The account starts active as an Employee. Share the password privately.
+3. Click a username to change the display name, department or status. Choose **Save Changes** and confirm any status change. A department or status change invalidates existing sessions. Reactivation preserves roles and the password.
+4. Check **Audit Log** for the actor and affected username. Deactivation preserves record ownership. Resolve pending assignments first if the change would leave a named order or review queue without an eligible approver.
+
+Only an administrator with management access can change accounts. Another administrator must change your own department or status. Usernames are permanent. Password resets and role editing are scheduled for phases 14.2 and 14.3.
 
 Select a department’s active cost centre count to open its centres, or use All Cost Centres. On a draft PO, select a supplier and choose Supplier Details to view or edit their record without replacing custom order contact fields. Authorized buyers can also choose Cannot find the supplier? → New Supplier.
 
@@ -304,7 +315,7 @@ The API listens on loopback port 3001 by default. Check `http://127.0.0.1:3001/a
 
 See [OpenAPI](docs/openapi.yaml). Use GET /api/v1/auth/csrf with cookies enabled. Send its csrfToken as X-CSRF-Token and the configured Origin on POST /api/v1/auth/login with JSON username and password. Keep the new session cookie and use the replacement token returned by login for logout. Authenticated requests reload active status, department, session version and permissions. Session cookies expire after 30 idle minutes and access ends after eight hours. Production expects HTTPS termination on a trusted loopback proxy, a secure database connection and separately managed secrets. This prototype has process-local rate limits.
 
-The local development seed creates DEMO01 through DEMO10. Each uses the local SEED_PASSWORD with a separate Argon2id hash. DEMO01 has employee access and DEMO10 can read the user directory. Re-running the seed preserves existing users and passwords. Never use demo accounts or seed credentials in production. Authentication events are recorded without passwords or session tokens.
+The local development seed creates DEMO01 through DEMO10. Each uses the local SEED_PASSWORD with a separate Argon2id hash. DEMO01 has employee access and DEMO10 can manage user accounts. Re-running the seed preserves existing users and passwords. Never use demo accounts or seed credentials in production. Authentication events are recorded without passwords or session tokens.
 
 ### Backend checks
 

@@ -19,6 +19,9 @@
   label {
     @apply grid min-w-0 gap-1;
   }
+  .user-filters label {
+    @apply flex flex-wrap items-center gap-2;
+  }
   input,
   select,
   textarea,

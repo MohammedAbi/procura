@@ -27,6 +27,7 @@ const permissions: Record<RoleName, string[]> = {
     "prices.manage",
     "rates.manage",
     "users.read",
+    "users.manage",
     "roles.read",
     "audit.read",
   ],

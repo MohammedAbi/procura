@@ -3,19 +3,11 @@ import { Fragment, useState } from "react";
 import { ArrowDown, ArrowUp, Minus, Plus } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "../../services/http";
-
-type Account = {
-  id: number;
-  username: string;
-  displayName: string;
-  active: boolean;
-  department: { name: string };
-  roles?: {
-    role: { name: string; permissions: { permission: { code: string } }[] };
-  }[];
-};
+import { useSession } from "../../app/providers/session";
+import { UserDialog, type Account } from "./UserDialog";
+import { client, api } from "../../services/http";
 type Event = {
+  account?: string;
   id: number;
   createdAt: string;
   actor: { username: string } | null;
@@ -68,7 +60,10 @@ function AuditRows({ events }: { events: Event[] }) {
             </time>
           </td>
           <td>{event.actor?.username ?? "—"}</td>
-          <td>{action}</td>
+          <td>
+            {action}
+            {event.account && " · " + event.account}
+          </td>
           <td className="font-mono">
             {event.number ?? "—"}
             {event.revision != null && " · Rev. " + event.revision}
@@ -101,7 +96,7 @@ function AuditRows({ events }: { events: Event[] }) {
     );
   });
 }
-function userRow(user: Account) {
+function userRow(user: Account, edit?: (user: Account) => void) {
   const permissions = [
     ...new Set(
       user.roles?.flatMap((r) =>
@@ -111,7 +106,15 @@ function userRow(user: Account) {
   ].sort();
   return (
     <tr key={user.id}>
-      <td>{user.username}</td>
+      <td>
+        {edit ? (
+          <button className="underline" onClick={() => edit(user)}>
+            {user.username}
+          </button>
+        ) : (
+          user.username
+        )}
+      </td>
       <td>{user.displayName}</td>
       <td>{user.department.name}</td>
       <td>{user.active ? "Active" : "Inactive"}</td>
@@ -138,23 +141,20 @@ function userRow(user: Account) {
 }
 export function Records({ audit }: { audit: boolean }) {
   const [params, setParams] = useSearchParams();
-  const keys = [
-    "document",
-    "module",
-    "actor",
-    "department",
-    "action",
-    "from",
-    "to",
-  ];
+  const { user } = useSession();
+  const manage = !audit && user.permissions.includes("users.manage");
+  const [editor, setEditor] = useState<Account | "new">();
+  const [notice, setNotice] = useState("");
+  const keys = !audit
+    ? ["search", "status"]
+    : ["document", "module", "actor", "department", "action", "from", "to"];
   const filters = new URLSearchParams();
-  if (audit)
-    for (const key of keys) {
-      const value =
-        params.get(key) ??
-        (key === "document" ? params.get("orderNumber") : null);
-      if (value) filters.set(key, value);
-    }
+  for (const key of keys) {
+    const value =
+      params.get(key) ??
+      (key === "document" ? params.get("orderNumber") : null);
+    if (value) filters.set(key, value);
+  }
   const ascending = audit && params.get("direction") === "asc";
   const SortIcon = ascending ? ArrowUp : ArrowDown;
   if (ascending) filters.set("direction", "asc");
@@ -206,7 +206,7 @@ export function Records({ audit }: { audit: boolean }) {
         return { events: result.data, total: result.meta.total };
       }
       const result = await api<{ data: Account[]; meta: { total: number } }>(
-        "/users" + suffix,
+        "/users" + suffix + "&" + queryString,
         undefined,
         signal,
       );
@@ -219,6 +219,63 @@ export function Records({ audit }: { audit: boolean }) {
       <title>{title + " · Procura"}</title>
       <header className="bar">
         <h1>{title}</h1>
+        {!audit && (
+          <>
+            {manage && (
+              <button
+                onClick={() => {
+                  setNotice("");
+                  setEditor("new");
+                }}
+              >
+                New User
+              </button>
+            )}
+            <form
+              key={queryString}
+              role="search"
+              className="user-filters flex flex-wrap items-center gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setNotice("");
+                filter(new FormData(e.currentTarget));
+              }}
+            >
+              <label>
+                Search users
+                <input
+                  name="search"
+                  maxLength={120}
+                  placeholder="Username, name or department"
+                  className="w-64 max-w-full"
+                  defaultValue={filters.get("search") ?? ""}
+                />
+              </label>
+              <label>
+                Status
+                <select
+                  name="status"
+                  defaultValue={filters.get("status") ?? ""}
+                >
+                  <option value="">All users</option>
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                </select>
+              </label>
+              <button>Search</button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.currentTarget.form?.reset();
+                  setNotice("");
+                  filter();
+                }}
+              >
+                Clear
+              </button>
+            </form>
+          </>
+        )}
         {audit && (
           <form
             key={queryString}
@@ -279,8 +336,15 @@ export function Records({ audit }: { audit: boolean }) {
             </button>
           </form>
         )}
-        <button onClick={() => void query.refetch()}>Refresh</button>
-        <span className="ml-auto text-support">Read only</span>
+        <button
+          className={audit ? "self-end" : undefined}
+          onClick={() => void query.refetch()}
+        >
+          Refresh
+        </button>
+        <span role="status" className="ml-auto text-support">
+          {manage ? notice || "Select a username to edit" : "Read only"}
+        </span>
       </header>
       {query.error ? (
         <p role="alert">{query.error.message}</p>
@@ -328,7 +392,9 @@ export function Records({ audit }: { audit: boolean }) {
                     events={data.events}
                   />
                 ) : (
-                  data.users?.map(userRow)
+                  data.users?.map((u) =>
+                    userRow(u, manage ? setEditor : undefined),
+                  )
                 )}
               </tbody>
             </table>
@@ -352,6 +418,36 @@ export function Records({ audit }: { audit: boolean }) {
             </button>
           </footer>
         </>
+      )}
+      {manage && editor && (
+        <UserDialog
+          account={editor === "new" ? undefined : editor}
+          close={(saved) => {
+            setEditor(undefined);
+            if (!saved) return;
+            setNotice(
+              saved.username +
+                " saved · " +
+                (saved.active ? "Active" : "Inactive"),
+            );
+            if (editor === "new") {
+              setParams({ view: "users", search: saved.username });
+            } else if (
+              data?.users?.length === 1 &&
+              page > 1 &&
+              filters.has("status") &&
+              editor.active !== saved.active
+            )
+              setPage(page - 1);
+            for (const key of [
+              "administration",
+              "departments",
+              "orders",
+              "session",
+            ])
+              void client.invalidateQueries({ queryKey: [key] });
+          }}
+        />
       )}
     </section>
   );

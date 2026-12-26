@@ -1,3 +1,4 @@
+import { checkUsers } from "./users.integration.js";
 import { checkShipments } from "./shipments.integration.js";
 import { checkQuotations } from "./quotations.integration.js";
 import sharp from "sharp";
@@ -224,6 +225,7 @@ async function check() {
 }
 try {
   await check();
+  await checkUsers(app, db, origin, password);
   // Each suite has its own application and request quota.
   const shipmentDb = database(config.DATABASE_URL);
   const shipments = createApp(config, shipmentDb);
