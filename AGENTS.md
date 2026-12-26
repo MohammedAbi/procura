@@ -9,7 +9,7 @@ Development approach: Incremental, feature-based development
 
 ---
 
-## Current implementation through Phase 14.4
+## Current implementation through Phase 14.5
 
 Phase 12.2A–H and the local Phase 13 functional, permissions and registration reviews are complete.
 Phase 14.1 added user administration. Phase 14.2 added password changes and
@@ -18,8 +18,8 @@ Phase 14.4 moved company-wide routing to Administration → Departments → PO A
 Import PO_GENERAL_APPROVERS only on first startup after migration. The database
 is authoritative from then on, including when department routing is restored.
 Preserve independent review, shared returns and all pending assignments.
-Next is Phase 14.5, approval amount limits. Agree the currency basis, threshold
-boundaries and fallback routing before enforcing limits. See section 48.
+Phase 14.5 adds individual per-order approval limits in NOK.
+Next is Phase 14.6, last login and account activity. See section 48.
 
 Keep Employee as the baseline. Require roles.manage and reauthentication to
 change another account’s access. Derive effective permissions from role and
@@ -1807,6 +1807,7 @@ when a receipt reversal creates remaining quantities.
 - Unit prices cannot be negative.
 - Discounts must be between 0 and 100.
 - Users cannot approve their own orders. Block submission without another eligible approver.
+- Use the PO net NOK total after discounts and before VAT at the saved conversion rate, rounded to two decimal places. Limits are inclusive. Null means unlimited. Check authority at submission and again at approval. Never bypass a named assignment or permit self-approval. Block changes that strand pending reviews. A reviewer above their limit can still return an order for correction.
 - With All departments selected in PO Approvers, three existing active approvers cover all departments. A blank selection allows any one eligible reviewer. A named assignment restricts approval to that reviewer. All eligible general approvers except the creator can return a pending order with a reason. Keep the actual approver separate. Never allow self-approval.
 - In department mode, active department policies replace default department approvers. Primary and alternate can act immediately. Delegation ends after the selected Oslo date.
 - Approval requires appropriate authorization.
@@ -3370,19 +3371,21 @@ Enforce permissions on the server and audit administrative changes.
 - [x] 14.2 Support password changes, resets and account recovery. Verify that deactivated accounts lose access.
 - [x] 14.3 Assign roles and manage permissions. Show effective access for each user and test denied actions.
 - [x] 14.4 Move the three company-wide approver assignments from `PO_GENERAL_APPROVERS` into Administration. Preserve department routing and existing pending assignments during migration.
-- [ ] 14.5 Introduce configurable approval amount limits. Define currency conversion, threshold boundaries and routing before enforcing limits.
+- [x] 14.5 Set individual approval limits in NOK and guard pending approval coverage.
 - [ ] 14.6 Show last login and account activity to authorized administrators.
 
 Retain exclusive named approval, shared approval when no name is selected,
 returns by any eligible independent reviewer and the prohibition on self-review.
 Verify that a change of approvers cannot leave pending orders without a reviewer.
 
-### Phase 14.4 verification and remaining gaps
+### Phase 14.4–14.5 verification and remaining gaps
 
 - Verify routing changes with existing sessions, an ineligible reviewer, duplicate
   choices, stale edits, named pending orders and a switch back to department rules.
   The MySQL suite and Chromium checks cover these cases across the two test paths.
-- No amount-based routing is enforced yet. The audit log records authentication
+- Test one øre above the maximum, equality, saved FX rates, shared and named
+  orders, delegates, access changes and returns for correction.
+- The audit log records authentication
   events but the user directory still lacks a last-login field and activity view.
 - Keep purchase categories separate from retired catalogue data. Carrier names,
   services and units are still manual. Address these under Phase 15.

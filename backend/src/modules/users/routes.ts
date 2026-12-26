@@ -41,6 +41,7 @@ export function userRoutes(db: Database) {
           department: { select: { name: true, active: true } },
           ...(res.locals.user.permissions.includes("roles.read")
             ? {
+                approvalLimitNok: true,
                 grants: { select: { permission: { select: { code: true } } } },
                 roles: {
                   select: {

@@ -134,6 +134,7 @@ export function createApp(config: Config, db: Database) {
     current: z.array(z.string()),
   });
   const accessState = z.object({
+    approvalLimitNok: z.string().nullable().optional(),
     roles: z.array(z.string()),
     grants: z.array(z.string()),
   });

@@ -1,3 +1,4 @@
+import { approvalLimit } from "../departments/limits.js";
 import { checkRouting } from "../departments/companyApproval.js";
 import { Router, json } from "express";
 import { rateLimit } from "express-rate-limit";
@@ -31,6 +32,7 @@ const input = z.strictObject({
     .array(z.enum(optional))
     .max(optional.length)
     .refine((g) => new Set(g).size === g.length),
+  approvalLimitNok: approvalLimit.optional(),
   currentPassword: z.string().min(1).max(256),
 });
 function stale(): never {
@@ -109,7 +111,8 @@ export function accessRoutes(db: Database) {
         .positive()
         .max(2147483647)
         .parse(req.params.id);
-      const { version, roles, grants, currentPassword } = input.parse(req.body);
+      const { version, roles, grants, currentPassword, approvalLimitNok } =
+        input.parse(req.body);
       const actor = res.locals.user;
       if (actor.id === id)
         throw new ApiError(
@@ -156,6 +159,7 @@ export function accessRoutes(db: Database) {
                 version: true,
                 username: true,
                 displayName: true,
+                approvalLimitNok: true,
                 active: true,
                 departmentId: true,
                 roles: { select: { role: { select: { name: true } } } },
@@ -191,23 +195,49 @@ export function accessRoutes(db: Database) {
                 "ACCESS",
                 "Choose only additional permissions outside the selected roles.",
               );
+            if (approvalLimitNok !== undefined && !roles.includes("APPROVER"))
+              throw new ApiError(
+                422,
+                "LIMIT",
+                "Only an Approver can have a limit edited.",
+              );
+            const limit =
+              approvalLimitNok === undefined
+                ? user.approvalLimitNok
+                : approvalLimitNok;
             const previous = {
+              approvalLimitNok: user.approvalLimitNok?.toFixed(2) ?? null,
               roles: user.roles.map((r) => r.role.name).sort(),
               grants: user.grants.map((g) => g.permission.code).sort(),
             };
-            const current = { roles: roles.sort(), grants: grants.sort() };
+            const current = {
+              approvalLimitNok: limit?.toFixed(2) ?? null,
+              roles: roles.sort(),
+              grants: grants.sort(),
+            };
             if (JSON.stringify(previous) === JSON.stringify(current)) return;
+            const removed = !roles.includes("APPROVER");
+            const lowered =
+              limit &&
+              (!user.approvalLimitNok || limit.lt(user.approvalLimitNok));
             if (
               user.active &&
               previous.roles.includes("APPROVER") &&
-              !roles.includes("APPROVER")
+              (removed || lowered)
             ) {
               await checkRouting(tx, actor.generalApprovers);
-              await protectPending(tx, user, actor.generalApprovers, true);
+              await protectPending(
+                tx,
+                user,
+                actor.generalApprovers,
+                true,
+                removed ? undefined : (limit ?? undefined),
+              );
             }
             await tx.user.update({
               where: { id, version },
               data: {
+                approvalLimitNok: limit,
                 version: { increment: 1 },
                 sessionVersion: { increment: 1 },
                 recoveryDigest: null,

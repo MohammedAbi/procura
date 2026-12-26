@@ -442,6 +442,9 @@ paths:
                           type: object
                           properties:
                             name: { type: string }
+                        approvalLimitNok:
+                          type: [string, "null"]
+                          description: Inclusive net NOK limit visible with roles.read. Null means unlimited.
                         grants:
                           type: array
                           description: Additional grants visible with roles.read
@@ -597,6 +600,11 @@ paths:
               properties:
                 version: { type: integer, minimum: 1 }
                 currentPassword: { type: string, minLength: 1, maxLength: 256, writeOnly: true }
+                approvalLimitNok:
+                  type: [string, "null"]
+                  description: Positive net NOK maximum for an Approver. Null clears it. Omission retains it.
+                  pattern: '^[0-9]{1,12}([.,][0-9]{1,2})?$'
+                  examples: ["50000,00", null]
                 roles:
                   type: array
                   uniqueItems: true
@@ -1770,7 +1778,7 @@ paths:
               $ref: "#/components/schemas/SaveForm"
   /purchase-orders/lookups:
     get:
-      summary: List active customers, accepted customer quotation IDs, numbers, revisions and customer references, available suppliers and authorized departments with active cost centres
+      summary: List company reviewers with approvalLimitNok, active customers, accepted customer quotation IDs, numbers, revisions and customer references, available suppliers and authorized departments with active cost centres
       security:
         - session: []
       parameters: []
@@ -3884,6 +3892,9 @@ components:
           type: array
           items:
             type: string
+        approvalLimitNok:
+          type: [string, "null"]
+          description: Current per-order maximum excluding VAT. Null means unlimited.
         permissions:
           type: array
           items:

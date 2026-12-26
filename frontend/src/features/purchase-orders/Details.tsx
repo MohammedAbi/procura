@@ -63,6 +63,18 @@ export function Summary({ order: o }: { order?: Order }) {
       ? formatRate(o.rate) + " · " + date(o.rateDate)
       : "Missing",
     "NOK excl. VAT": o.nok === null ? "—" : money.format(o.nok),
+    ...(o.status === "PENDING_APPROVAL" &&
+    user.approvalLimitNok &&
+    user.permissions.includes("orders.approve.department")
+      ? {
+          "Your PO limit":
+            money.format(Number(user.approvalLimitNok)) +
+            " NOK" +
+            (o.nok !== null && o.nok > Number(user.approvalLimitNok)
+              ? " · Order exceeds limit"
+              : ""),
+        }
+      : {}),
     Description: o.description,
     "Internal LIMS Job Numbers": o.job,
     "Internal Justification": o.justification,

@@ -19,7 +19,12 @@ export async function generatePdf(order: Order) {
 }
 type Named = { id: number; name: string };
 export type Lookups = {
-  approvers: { id: number; username: string; displayName: string }[];
+  approvers: {
+    id: number;
+    username: string;
+    displayName: string;
+    approvalLimitNok?: string | null;
+  }[];
   customerQuotations: {
     id: number;
     number: string;

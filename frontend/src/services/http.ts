@@ -17,6 +17,7 @@ export const listCache = {
   refetchIntervalInBackground: false,
 } as const;
 export interface User {
+  approvalLimitNok?: string | null;
   generalApprovers?: string[];
   approvalDepartments?: { id: number; name: string }[];
   id: number;
@@ -41,6 +42,7 @@ export function accessKey(user: User) {
     user.permissions,
     user.roles,
     user.generalApprovers,
+    user.approvalLimitNok,
     user.approvalDepartments?.map((d) => d.id).sort((a, b) => a - b),
   ]);
 }

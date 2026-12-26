@@ -14,7 +14,12 @@ type Coverage = {
   general: boolean;
   version: number;
   names: string[];
-  users: { id: number; username: string; displayName: string }[];
+  users: {
+    id: number;
+    username: string;
+    displayName: string;
+    approvalLimitNok: string | null;
+  }[];
   departments: {
     id: number;
     name: string;
@@ -135,7 +140,11 @@ export function Approvers() {
                             </option>
                             {query.data?.users.map((u) => (
                               <option value={u.id} key={u.id}>
-                                {u.username} · {u.displayName}
+                                {u.username} · {u.displayName} ·{" "}
+                                {u.approvalLimitNok
+                                  ? u.approvalLimitNok.replace(".", ",") +
+                                    " NOK"
+                                  : "Unlimited"}
                               </option>
                             ))}
                           </select>
@@ -274,19 +283,26 @@ function Routing({ data, children }: { data: Coverage; children: ReactNode }) {
                         u.username !== name && names.includes(u.username)
                       }
                     >
-                      {u.username} · {u.displayName}
+                      {u.username} · {u.displayName} ·{" "}
+                      {u.approvalLimitNok
+                        ? u.approvalLimitNok.replace(".", ",") + " NOK"
+                        : "Unlimited"}
                     </option>
                   ))}
                 </select>
               </label>
             ))}
         </fieldset>
+        <p className="text-support">
+          Set each reviewer’s NOK limit excluding VAT under Users &amp;
+          Permissions → Manage permissions.
+        </p>
         {general && (
           <p className="text-support">
-            Select three different active approvers. Any one can approve an
-            unassigned PO. Only the named reviewer can approve an assigned PO.
-            Any other eligible reviewer can return it. The creator cannot review
-            their own order.
+            Select three different active approvers. Any independent reviewer
+            with a sufficient limit can approve an unassigned PO. Only the named
+            reviewer can approve an assigned PO. Any other eligible reviewer can
+            return it. The creator cannot review their own order.
           </p>
         )}
         {general && data.users.length < 3 && (

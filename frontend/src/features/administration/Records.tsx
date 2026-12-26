@@ -11,8 +11,16 @@ type Event = {
   account?: string;
   routing?: { previous: string[]; current: string[] };
   access?: {
-    previous: { roles: string[]; grants: string[] };
-    current: { roles: string[]; grants: string[] };
+    previous: {
+      roles: string[];
+      grants: string[];
+      approvalLimitNok?: string | null;
+    };
+    current: {
+      roles: string[];
+      grants: string[];
+      approvalLimitNok?: string | null;
+    };
   };
   id: number;
   createdAt: string;
@@ -108,6 +116,15 @@ function AuditRows({ events }: { events: Event[] }) {
                         · {event.access![k].roles.join(", ")} · Additional
                         permissions:{" "}
                         {event.access![k].grants.join(", ") || "None"}
+                        {event.access![k].roles.includes("APPROVER") &&
+                          event.access![k].approvalLimitNok !== undefined &&
+                          " · PO approval limit: " +
+                            (event.access![k].approvalLimitNok
+                              ? event.access![k].approvalLimitNok?.replace(
+                                  ".",
+                                  ",",
+                                ) + " NOK"
+                              : "Unlimited")}
                       </div>
                     ))}
                   </div>

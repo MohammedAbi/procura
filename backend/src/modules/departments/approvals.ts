@@ -1,3 +1,4 @@
+import { canCover } from "./limits.js";
 import { z } from "zod";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { ApiError } from "../../middleware/errors.js";
@@ -83,7 +84,12 @@ export async function generalReviewers(tx: Tx, names: string[]) {
   if (!names.length) return [];
   const users = await tx.user.findMany({
     where: { ...eligible, username: { in: names } },
-    select: { id: true, username: true, displayName: true },
+    select: {
+      id: true,
+      username: true,
+      displayName: true,
+      approvalLimitNok: true,
+    },
   });
   return users
     .filter((user) => names.includes(user.username))
@@ -94,13 +100,19 @@ export async function approvers(tx: Tx, departmentId: number) {
   const ids = members(rule);
   return tx.user.findMany({
     where: { ...eligible, ...(ids ? { id: { in: ids } } : { departmentId }) },
-    select: { id: true },
+    select: { id: true, approvalLimitNok: true },
   });
 }
 export async function coverage(tx: Tx) {
   const users = await tx.user.findMany({
     where: eligible,
-    select: { id: true, username: true, displayName: true, departmentId: true },
+    select: {
+      id: true,
+      username: true,
+      displayName: true,
+      departmentId: true,
+      approvalLimitNok: true,
+    },
     orderBy: { username: "asc" },
   });
   const departments = await tx.department.findMany({
@@ -167,14 +179,14 @@ export async function assign(
   });
   const pending = await tx.purchaseOrder.findMany({
     where: { departmentId, status: "PENDING_APPROVAL" },
-    select: { creatorId: true },
+    select: { creatorId: true, requestedApproverId: true, nok: true },
   });
   const reviewers = await approvers(tx, departmentId);
-  if (pending.some((o) => !reviewers.some((u) => u.id !== o.creatorId)))
+  if (pending.some((o) => !reviewers.some((u) => canCover(u, o))))
     throw new ApiError(
       422,
       "COVERAGE",
-      "A pending order would have no independent approver. Add an alternate.",
+      "A pending order would have no independent approver with a sufficient limit. Add an eligible alternate.",
     );
   await tx.auditLog.create({
     data: {

@@ -348,3 +348,23 @@ it("lets another general approver return a pending PO but reserves approval for 
     ),
   ).toBe(false);
 });
+
+it("allows approval at the NOK maximum and preserves returns above it", () => {
+  const user = {
+    id: 2,
+    username: "DEMO02",
+    displayName: "Reviewer",
+    department: { id: 2, name: "Other" },
+    roles: ["APPROVER"],
+    permissions: ["orders.approve.department"],
+    generalApprovers: ["DEMO02"],
+    approvalLimitNok: "596.90",
+  };
+  const order = { ...draft(), status: "PENDING_APPROVAL" as const, nok: 596.9 };
+  expect(permitted(order, user, "Approve")).toBe(true);
+  expect(permitted({ ...order, nok: 596.91 }, user, "Approve")).toBe(false);
+  expect(
+    permitted({ ...order, nok: 596.91 }, user, "Return for Correction"),
+  ).toBe(true);
+  expect(permitted({ ...order, nok: null }, user, "Approve")).toBe(false);
+});

@@ -1,3 +1,4 @@
+import { canCover } from "../departments/limits.js";
 import { checkRouting } from "../departments/companyApproval.js";
 import { z } from "zod";
 import { Prisma } from "../../generated/prisma/client.js";
@@ -54,10 +55,12 @@ export async function protectPending(
   tx: Tx,
   account: Account,
   names: string[],
-  deactivating: boolean,
+  allScopes: boolean,
+  newLimit?: Prisma.Decimal,
 ) {
   if (
-    deactivating &&
+    allScopes &&
+    newLimit === undefined &&
     (await tx.purchaseOrder.findFirst({
       where: { status: "PENDING_APPROVAL", requestedApproverId: account.id },
       select: { id: true },
@@ -68,7 +71,7 @@ export async function protectPending(
     );
   const scopes = names.length
     ? [undefined]
-    : deactivating
+    : allScopes
       ? (
           await approvalDepartments(tx, {
             id: account.id,
@@ -78,7 +81,7 @@ export async function protectPending(
       : [account.departmentId];
   for (const departmentId of scopes) {
     if (
-      !deactivating &&
+      !allScopes &&
       (await tx.approvalPolicy.findFirst({
         where: { departmentId, active: true },
       }))
@@ -89,21 +92,36 @@ export async function protectPending(
         ? await generalReviewers(tx, names)
         : await approvers(tx, departmentId);
     if (!reviewers.some((r) => r.id === account.id)) continue;
-    const others = reviewers.filter((r) => r.id !== account.id);
-    if (others.length >= 2) continue;
-    const pending = await tx.purchaseOrder.findFirst({
+    const remaining = reviewers.filter((r) => r.id !== account.id);
+    if (newLimit)
+      remaining.push({ id: account.id, approvalLimitNok: newLimit });
+    const pending = await tx.purchaseOrder.findMany({
       where: {
         status: "PENDING_APPROVAL",
         departmentId,
-        requestedApproverId: null,
-        creatorId: others[0]?.id,
+        OR: [
+          { requestedApproverId: null },
+          { requestedApproverId: account.id },
+        ],
       },
-      select: { id: true },
+      select: {
+        orderNumber: true,
+        creatorId: true,
+        requestedApproverId: true,
+        nok: true,
+      },
     });
-    if (pending)
-      conflict(
-        "This user is needed for pending approvals. Resolve those orders or assign another eligible reviewer first.",
-      );
+    for (const order of pending) {
+      if (
+        reviewers.some((r) => r.id === account.id && canCover(r, order)) &&
+        !remaining.some((r) => canCover(r, order))
+      )
+        conflict(
+          "This change would leave " +
+            order.orderNumber +
+            " without an independent approver with a sufficient limit. Resolve the order or arrange coverage first.",
+        );
+    }
   }
 }
 

@@ -1,3 +1,4 @@
+import { canCover } from "./limits.js";
 import { z } from "zod";
 import { Prisma, type CompanyApproval } from "../../generated/prisma/client.js";
 import type { Database } from "../../lib/db.js";
@@ -136,41 +137,38 @@ export async function saveRouting(
           where: { status: "PENDING_APPROVAL" },
           select: {
             creatorId: true,
+            nok: true,
             departmentId: true,
             requestedApproverId: true,
             orderNumber: true,
           },
         });
         for (const order of pending) {
-          if (order.requestedApproverId !== null) {
-            if (
-              !input.reviewers.includes(order.requestedApproverId) ||
-              order.creatorId === order.requestedApproverId
-            )
-              throw new ApiError(
-                409,
-                "ASSIGNED",
-                "Resolve the named approval on " +
-                  order.orderNumber +
-                  " before changing this assignment.",
-              );
-          } else if (!selected.length) {
-            const dept = departments.find((d) => d.id === order.departmentId);
-            if (
-              !dept?.eligible.some((name) =>
-                users.some(
-                  (u) => u.username === name && u.id !== order.creatorId,
-                ),
-              )
-            )
-              throw new ApiError(
-                409,
-                "COVERAGE",
-                "Department routing would leave " +
-                  order.orderNumber +
-                  " without an independent reviewer. Resolve it first.",
-              );
-          }
+          const scope = selected.length
+            ? selected
+            : (departments.find((d) => d.id === order.departmentId)?.eligible ??
+              []);
+          if (
+            order.requestedApproverId !== null &&
+            !input.reviewers.includes(order.requestedApproverId)
+          )
+            throw new ApiError(
+              409,
+              "ASSIGNED",
+              "Resolve the named approval on " +
+                order.orderNumber +
+                " before changing this assignment.",
+            );
+          if (
+            !users.some((u) => scope.includes(u.username) && canCover(u, order))
+          )
+            throw new ApiError(
+              409,
+              "COVERAGE",
+              "This routing would leave " +
+                order.orderNumber +
+                " without an independent reviewer with a sufficient NOK limit.",
+            );
         }
         const saved = await tx.companyApproval.update({
           where: { id: 1 },

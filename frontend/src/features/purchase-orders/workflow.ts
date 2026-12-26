@@ -148,7 +148,16 @@ export function permitted(order: Order, actor: Actor | User, action: Action) {
       );
     case "Approve":
     case "Return for Correction":
-      return approver && !owner && order.status === "PENDING_APPROVAL";
+      return (
+        approver &&
+        !owner &&
+        order.status === "PENDING_APPROVAL" &&
+        (action === "Return for Correction" ||
+          typeof actor === "string" ||
+          (order.nok != null &&
+            (actor.approvalLimitNok == null ||
+              new Decimal(order.nok).lte(actor.approvalLimitNok))))
+      );
     case "Cancel Order":
       return (
         !received &&

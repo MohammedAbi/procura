@@ -1,3 +1,4 @@
+import { decimalText, parseDecimal } from "../../utils/decimal";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../services/http";
@@ -69,6 +70,14 @@ export function AccessDialog({
   const extras = account.grants?.map((g) => g.permission.code) ?? [];
   const [roles, setRoles] = useState(initial);
   const [additional, setAdditional] = useState(extras);
+  const [limited, setLimited] = useState(account.approvalLimitNok != null);
+  const [amount, setAmount] = useState(
+    decimalText(account.approvalLimitNok ?? ""),
+  );
+  const approver = roles.includes("APPROVER");
+  const parsed = parseDecimal(amount.trim(), 2, 0.01, 999999999999.99);
+  const limit = limited ? parsed.value : null;
+  const invalid = approver && limited && (!limit || !!parsed.error);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
@@ -96,12 +105,16 @@ export function AccessDialog({
   );
   const grants = additional.filter((g) => !inherited.has(g));
   const permissions = [...inherited, ...grants].sort();
-  const dirty = !same(initial, roles) || !same(extras, grants);
+  const dirty =
+    (approver && limit !== (account.approvalLimitNok ?? null)) ||
+    !same(initial, roles) ||
+    !same(extras, grants);
   async function dismiss() {
     if (!busy && (!dirty || (await confirmDiscard("access changes")))) close();
   }
   async function save(form: HTMLFormElement) {
-    if (!dirty || busy || !edit || data?.version !== account.version) return;
+    if (invalid || !dirty || busy || !edit || data?.version !== account.version)
+      return;
     if (
       !(await confirmAction(
         "Update access for " + account.username + "?",
@@ -109,6 +122,10 @@ export function AccessDialog({
           roles.map(roleTitle).join(", ") +
           "\nAdditional permissions: " +
           (grants.map((g) => labels[g]).join(", ") || "None") +
+          (approver
+            ? "\nPO approval limit: " +
+              (limit ? decimalText(limit) + " NOK excluding VAT" : "Unlimited")
+            : "") +
           "\n\nThis signs the user out and cancels outstanding recovery codes.",
         "Update Access",
       ))
@@ -120,6 +137,7 @@ export function AccessDialog({
       await api("/users/" + account.id + "/access", {
         roles,
         grants,
+        ...(approver ? { approvalLimitNok: limit } : {}),
         version: account.version,
         currentPassword: new FormData(form).get("currentPassword"),
       });
@@ -211,6 +229,48 @@ export function AccessDialog({
                   ))}
                 </div>
               </fieldset>
+              {approver && (
+                <fieldset disabled={!edit || busy} className="grid gap-2">
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <label>
+                      PO approval limit
+                      <select
+                        value={limited ? "limited" : "unlimited"}
+                        onChange={(e) =>
+                          setLimited(e.target.value === "limited")
+                        }
+                      >
+                        <option value="unlimited">Unlimited</option>
+                        <option value="limited">Set a maximum</option>
+                      </select>
+                    </label>
+                    {limited && (
+                      <label>
+                        Maximum per PO (NOK excl. VAT)
+                        <input
+                          value={amount}
+                          inputMode="decimal"
+                          required
+                          maxLength={15}
+                          placeholder="50000,00"
+                          aria-describedby="limit-help"
+                          onChange={(e) => setAmount(e.target.value)}
+                        />
+                      </label>
+                    )}
+                  </div>
+                  <p id="limit-help" className="text-support">
+                    Orders at the limit are allowed. The saved exchange rate
+                    applies after discounts. Reviewers can still return orders
+                    above their limit.
+                  </p>
+                  {invalid && (
+                    <p role="alert">
+                      {parsed.error || "Enter a positive amount."}
+                    </p>
+                  )}
+                </fieldset>
+              )}
               {(permissions.includes("receipts.create") ||
                 permissions.includes("receipts.reverse")) && (
                 <p className="text-support">
@@ -263,7 +323,9 @@ export function AccessDialog({
         <footer className="bar justify-end">
           {edit && (
             <button
-              disabled={!dirty || busy || account.version !== data?.version}
+              disabled={
+                invalid || !dirty || busy || account.version !== data?.version
+              }
             >
               Save Access
             </button>

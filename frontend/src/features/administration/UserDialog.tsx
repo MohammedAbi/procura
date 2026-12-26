@@ -12,6 +12,7 @@ export type Account = {
   id: number;
   version: number;
   departmentId: number;
+  approvalLimitNok?: string | null;
   username: string;
   displayName: string;
   active: boolean;

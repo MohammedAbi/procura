@@ -18,6 +18,7 @@ export async function seedShipments(tx: Tx) {
   });
   const actor = {
     ...user,
+    approvalLimitNok:null,
     generalApprovers: [],
     approvalDepartments: [],
     roles: ["LOGISTICS" as const],

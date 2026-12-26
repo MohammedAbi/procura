@@ -1,3 +1,5 @@
+import { ApiError } from "../../middleware/errors.js";
+import { canCover, currentAuthority } from "../departments/limits.js";
 import { checkRouting } from "../departments/companyApproval.js";
 import { generalReviewers, approvers } from "../departments/approvals.js";
 import { rateFor } from "../rates/service.js";
@@ -21,6 +23,8 @@ export async function transition(
   action: Transition,
   reason?: string,
 ) {
+  let approvalEvidence:
+    { approvalLimitNok: string | null; netNok: string } | undefined;
   const owner = o.creatorId === a.id;
   const manager = a.permissions.includes("orders.manage");
   const active = o.lines.filter((l) => !l.cancelled);
@@ -104,8 +108,9 @@ export async function transition(
         "Select VAT for every active order line.",
       );
       await tx.$queryRaw`SELECT id FROM Department WHERE id=${o.departmentId} FOR UPDATE`;
+      const candidates = await reviewers();
       check(
-        (await reviewers()).some((u) => u.id !== o.creatorId),
+        candidates.some((u) => u.id !== o.creatorId),
         a.generalApprovers.length
           ? "No eligible approver. Select another approver or contact Administration."
           : "No other active approver for this department. Save your draft and contact Administration.",
@@ -117,11 +122,22 @@ export async function transition(
           o.currency +
           " exchange rate for the current month. Save the draft and contact Purchasing.",
       );
+      const totals = amounts(active, snapshot.rate);
+      const authorized = await currentAuthority(
+        tx,
+        candidates.map((u) => u.id),
+      );
+      check(
+        authorized.some((u) => canCover(u, { ...o, nok: totals.nok })),
+        o.requestedApproverId
+          ? "The named approver cannot authorize this net NOK amount. Select another reviewer or clear Approver for shared approval."
+          : "No independent approver can authorize this net NOK amount. Save the draft and contact Administration.",
+      );
       await tx.purchaseOrder.update({
         where,
         data: {
           ...snapshot,
-          ...amounts(active, snapshot.rate),
+          ...totals,
           status: "PENDING_APPROVAL",
           correction: null,
         },
@@ -140,7 +156,20 @@ export async function transition(
         o.status === "PENDING_APPROVAL",
         "Review requires a pending order.",
       );
-      if (action === "approve") await requirePurchasingAccess();
+      if (action === "approve") {
+        const [authority] = await currentAuthority(tx, [a.id]);
+        if (!authority || !o.nok || !canCover(authority, o))
+          throw new ApiError(
+            403,
+            "APPROVAL_LIMIT",
+            "You cannot approve this amount. Another eligible reviewer can approve a shared order, or you can return it for correction.",
+          );
+        approvalEvidence = {
+          approvalLimitNok: authority.approvalLimitNok?.toFixed(2) ?? null,
+          netNok: o.nok.toFixed(2),
+        };
+        await requirePurchasingAccess();
+      }
       if (action === "return") check(reason, "Enter a correction reason.");
       await tx.purchaseOrder.update({
         where,
@@ -187,7 +216,7 @@ export async function transition(
         },
       });
   }
-  return reason ? { reason } : {};
+  return approvalEvidence ?? (reason ? { reason } : {});
 }
 export async function items(
   tx: Tx,

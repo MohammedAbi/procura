@@ -1423,6 +1423,30 @@ export async function checkLinkedWorkflows(
     { ...assignment, version: 1, active: false },
     422,
   );
+  const delegateLimit = await db.user.findUniqueOrThrow({
+    where: { id: other.user.id },
+    select: { approvalLimitNok: true },
+  });
+  try {
+    await db.user.update({
+      where: { id: other.user.id },
+      data: { approvalLimitNok: "0.01" },
+    });
+    await other.send(queuePath + "/approve", { version: 2 }, 403);
+    await admin.send(
+      policyPath,
+      {
+        ...assignment,
+        version: 1,
+        primaryId: other.user.id,
+        delegateId: null,
+        until: null,
+      },
+      422,
+    );
+  } finally {
+    await db.user.update({ where: { id: other.user.id }, data: delegateLimit });
+  }
   await admin.send(policyPath, {
     ...assignment,
     version: 1,
@@ -1811,6 +1835,126 @@ export async function checkGeneralApprovals(
   await first.send(base + "/" + own.id + "/approve", { version: 2 }, 403);
   await owner.send(base + "/" + own.id + "/approve", { version: 2 }, 403);
   await second.send(base + "/" + own.id + "/approve", { version: 2 });
+  // Keep the test limit above unrelated pending orders in a reused test DB.
+  const maxPending = await db.purchaseOrder.aggregate({
+    where: { status: "PENDING_APPROVAL" },
+    _max: { nok: true },
+  });
+  const price = new D(maxPending._max.nok ?? 0).ceil().plus("1000.01");
+  const limitDraft = {
+    ...draft,
+    lines: [
+      {
+        unit: "service",
+        description: "Approval boundary",
+        quantity: 1,
+        price: price.toFixed(2),
+        discount: 10,
+      },
+    ],
+  };
+  const boundary = price
+    .times("0.9")
+    .toDecimalPlaces(2)
+    .times("13.6")
+    .toDecimalPlaces(2);
+  const below = boundary.minus("0.01").toFixed(2);
+  const testers = [first.user.id, second.user.id];
+  const originalLimits = await db.user.findMany({
+    where: { id: { in: testers } },
+    select: { id: true, approvalLimitNok: true },
+  });
+  async function setLimit(
+    id: number,
+    approvalLimitNok: string | null,
+    status = 204,
+  ) {
+    const account = await db.user.findUniqueOrThrow({
+      where: { id },
+      select: {
+        version: true,
+        roles: { select: { role: { select: { name: true } } } },
+        grants: { select: { permission: { select: { code: true } } } },
+      },
+    });
+    await admin.send(
+      "/api/v1/users/" + id + "/access",
+      {
+        version: account.version,
+        currentPassword: password,
+        roles: account.roles.map((r) => r.role.name),
+        grants: account.grants.map((g) => g.permission.code),
+        approvalLimitNok,
+      },
+      status,
+    );
+  }
+  try {
+    await setLimit(first.user.id, "0", 400);
+    await setLimit(first.user.id, below.replace(".", ","));
+    await setLimit(second.user.id, boundary.toFixed(2));
+    const low = await client("DEMO02"),
+      exact = await client("DEMO04");
+    const named = await owner.send(
+      base,
+      {
+        ...limitDraft,
+        requestId: randomUUID(),
+        requestedApproverId: first.user.id,
+      },
+      201,
+    );
+    await owner.send(base + "/" + named.id + "/submit", { version: 1 }, 422);
+    const shared = await owner.send(
+      base,
+      { ...limitDraft, requestId: randomUUID(), requestedApproverId: null },
+      201,
+    );
+    const sharedPath = base + "/" + shared.id;
+    const submitted = await owner.send(sharedPath + "/submit", { version: 1 });
+    assert.equal(new D(submitted.nok!).toFixed(2), boundary.toFixed(2));
+    await low.send(sharedPath + "/approve", { version: 2 }, 403);
+    await setLimit(second.user.id, below, 409);
+    await low.send(sharedPath + "/return", {
+      version: 2,
+      reason: "Review quote",
+    });
+    await owner.send(sharedPath + "/submit", { version: 3 });
+    const done = await exact.send(sharedPath + "/approve", { version: 4 });
+    assert.equal(done.approverId, second.user.id);
+    const decision = await db.auditLog.findFirstOrThrow({
+      where: { orderId: shared.id, action: "APPROVE" },
+    });
+    assert.equal(
+      (decision.detail as { netNok: string }).netNok,
+      boundary.toFixed(2),
+    );
+    await setLimit(second.user.id, below);
+    await owner.send(base + "/" + named.id + "/submit", { version: 1 }, 422);
+    const blocked = await owner.send(
+      base,
+      { ...limitDraft, requestId: randomUUID(), requestedApproverId: null },
+      201,
+    );
+    await owner.send(base + "/" + blocked.id + "/submit", { version: 1 }, 422);
+    await setLimit(first.user.id, null);
+    await owner.send(base + "/" + named.id + "/submit", { version: 1 });
+    await setLimit(first.user.id, below, 409);
+    const restored = await client("DEMO02");
+    await restored.send(base + "/" + named.id + "/approve", { version: 2 });
+    console.log(
+      "NOK approval limits, named and shared queues, returns, coverage and exact threshold passed.",
+    );
+  } finally {
+    for (const u of originalLimits)
+      await db.user.update({
+        where: { id: u.id },
+        data: {
+          approvalLimitNok: u.approvalLimitNok,
+          sessionVersion: { increment: 1 },
+        },
+      });
+  }
   for (const c of [owner, first, second, admin])
     await c.send("/api/v1/auth/logout", {}, 204);
   console.log(

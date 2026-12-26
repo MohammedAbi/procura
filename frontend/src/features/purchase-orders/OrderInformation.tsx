@@ -15,7 +15,7 @@ import { useFormContext, useWatch } from "react-hook-form";
 import { Search } from "lucide-react";
 import { categories } from "./catalogue";
 import { currencies } from "../registers/exchangeRates";
-import type { Order } from "./orders";
+import { money, type Order } from "./orders";
 
 const flags = {
   beforeApproval: "Already Ordered",
@@ -398,7 +398,11 @@ export function OrderInformation({
                     )}
                     {available.map((a) => (
                       <option key={a.id} value={a.id}>
-                        {a.displayName} · {a.username}
+                        {a.displayName} · {a.username} ·{" "}
+                        {a.approvalLimitNok
+                          ? money.format(Number(a.approvalLimitNok)) +
+                            " NOK excl. VAT"
+                          : "Unlimited"}
                       </option>
                     ))}
                   </select>
@@ -407,7 +411,7 @@ export function OrderInformation({
                       ? "This reviewer is unavailable. Clear the selection or choose an eligible reviewer."
                       : chosen
                         ? "Only this person can approve. Other general approvers can return it for correction."
-                        : "Any one eligible approver can review this order."}
+                        : "Any independent reviewer with a sufficient NOK limit can approve."}
                   </span>
                 </label>
               )}

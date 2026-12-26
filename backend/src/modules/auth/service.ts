@@ -46,6 +46,7 @@ export async function identity(db: Database, id: number, version: number) {
   // Resolve live account state and permissions together on each authenticated request.
   const rows = await db.$queryRaw<
     {
+      approvalLimitNok: string | null;
       reviewer1: string | null;
       reviewer2: string | null;
       reviewer3: string | null;
@@ -57,7 +58,7 @@ export async function identity(db: Database, id: number, version: number) {
       permissionCode: string | null;
     }[]
   >`
-    SELECT ca.reviewer1,ca.reviewer2,ca.reviewer3,u.username, u.displayName, u.departmentId, d.name AS departmentName,
+    SELECT CAST(u.approvalLimitNok AS CHAR) AS approvalLimitNok,ca.reviewer1,ca.reviewer2,ca.reviewer3,u.username, u.displayName, u.departmentId, d.name AS departmentName,
            r.name AS roleName, p.code AS permissionCode
     FROM User u JOIN CompanyApproval ca ON ca.id=1
     JOIN Department d ON d.id=u.departmentId AND d.active=1
@@ -86,6 +87,7 @@ export async function identity(db: Database, id: number, version: number) {
     username: first.username,
     displayName: first.displayName,
     department,
+    approvalLimitNok: first.approvalLimitNok,
     generalApprovers: assignedNames(first),
     approvalDepartments: permissions.has("orders.approve.department")
       ? await approvalDepartments(db, { id, department })

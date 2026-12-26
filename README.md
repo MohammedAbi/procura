@@ -16,7 +16,7 @@ A quotation records what the customer pays. A purchase order records what the su
 
 ## Project status
 
-The Phase 13 functional and permissions review and the everyday registration improvements are complete locally. Phase 14.3 adds role and permission management. Phase 14.4 moves company-wide PO approvers into Administration. Approval limits are next. This is a development build. Email stays local and production PDF uploads remain disabled pending malware scanning.
+The Phase 13 functional and permissions review and the everyday registration improvements are complete locally. Phase 14.3 adds role and permission management. Phase 14.4 moves company-wide PO approvers into Administration. Phase 14.5 adds individual NOK limits. Last login and account activity are next. This is a development build. Email stays local and production PDF uploads remain disabled pending malware scanning.
 
 For an existing local installation, start the API with `npm run dev` in `backend/` and the web app with `npm run dev` in `frontend/` in a second terminal. Open [Procura](http://localhost:5173). Use **Help** in each module for step-by-step instructions.
 
@@ -141,7 +141,7 @@ The React workspace uses TanStack Query to load authorized purchase orders and s
 
 ## Company-wide PO approval
 
-In **Purchase Orders → New Order → Internal Information**, leave **Approver (optional)** at **Any general approver** for a shared queue. One eligible person can approve or return the PO. Select a name to reserve approval for that person. All eligible general approvers can view pending orders and return them for correction with a reason. The selection stays in place on resubmission unless the creator changes it. Creators cannot review their own orders. A copied order starts with an open selection. The summary distinguishes the requested reviewer from the actual approver.
+In **Purchase Orders → New Order → Internal Information**, leave **Approver (optional)** at **Any general approver** for a shared queue. One independent reviewer with a sufficient limit can approve it. Any eligible independent reviewer can return it. Select a name to reserve approval for that person. All eligible general approvers can view pending orders and return them for correction with a reason. The selection stays in place on resubmission unless the creator changes it. Creators cannot review their own orders. A copied order starts with an open selection. The summary distinguishes the requested reviewer from the actual approver.
 
 ### Configure PO approvers (Phase 14.4)
 
@@ -153,6 +153,16 @@ In **Purchase Orders → New Order → Internal Information**, leave **Approver 
 Changing the list affects shared pending orders immediately. A pending named reviewer cannot be removed. Switching back is blocked if any named review is pending or a shared order would have no independent reviewer. Resolve those orders first. For drafts with an unavailable reviewer, clear or replace the selection before submission.
 
 **Upgrade**. Run `npm run migrate` and `npm run generate` in `backend`, then start the API with the existing environment. On first startup only, Procura imports the three legacy `PO_GENERAL_APPROVERS` usernames in order. A blank setting starts in department mode. Verify the assignments in Administration before retiring the old setting. Later restarts read MySQL, including a saved switch to department mode. No reseeding or restart is needed for future routing edits.
+
+### PO approval limits (Phase 14.5)
+
+1. Go to **Administration → Users & Permissions → Manage permissions** for another user with the Approver role.
+2. Under **PO approval limit**, keep **Unlimited** or choose **Set a maximum**. Enter a positive amount in NOK with at most two decimals, for example `50000,00`. Enter your own administrator password and confirm **Save Access → Update Access**. Standard access-change sign-out and recovery-code cancellation apply.
+3. Check the limit in **Departments → PO Approvers**. Limits also appear beside company-wide reviewer names when creating a PO. Changes are recorded in the access audit history.
+
+The maximum applies to one PO after discounts and before VAT. The server uses the saved exchange rate and rounds the net NOK amount to two decimals. A limit of 50 000,00 NOK permits 50 000,00 and blocks 50 000,01. Previously approved orders stay unchanged. Existing users start unlimited. Removing a role preserves its limit if the role is restored.
+
+Company-wide and department approval use the same rule. A named reviewer must qualify. Clear the choice before submission to use shared approval. If nobody qualifies, save the draft and contact Administration. There is no automatic reassignment or self-approval. Reviewers can still return an order above their limit. A change that would remove the last eligible reviewer from a pending order is rejected.
 
 ## Purchase order VAT
 
